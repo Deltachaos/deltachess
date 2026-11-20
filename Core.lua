@@ -528,6 +528,10 @@ function DeltaChess:ShowMainMenu()
             end
         end)
 
+        frame.findMatchBtn:SetScript("OnClick", function()
+            DeltaChess:FindMatch()
+        end)
+
         frame.challengeBtn:SetScript("OnClick", function()
             frame:Hide()
             DeltaChess:ShowChallengeWindow()
@@ -545,6 +549,7 @@ function DeltaChess:ShowMainMenu()
     
     -- Refresh the content
     self:RefreshMainMenuContent()
+    self:UpdateFindMatchButton()
     
     self.frames.mainMenu:Show()
 end

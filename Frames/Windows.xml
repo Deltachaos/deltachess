@@ -42,7 +42,7 @@
             <ScrollFrame name="$parentScroll" parentKey="historyScroll" inherits="UIPanelScrollFrameTemplate">
                 <Anchors>
                     <Anchor point="TOPLEFT" relativeTo="$parentHistoryTitle" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
-                    <Anchor point="BOTTOMRIGHT" x="-40" y="110"/>
+                    <Anchor point="BOTTOMRIGHT" x="-40" y="142"/>
                 </Anchors>
                 <ScrollChild>
                     <Frame name="ChessMainMenuScrollChild" parentKey="scrollChild">
@@ -52,9 +52,15 @@
             </ScrollFrame>
             <CheckButton name="$parentDndCheck" parentKey="dndCheck" inherits="UICheckButtonTemplate">
                 <Anchors>
-                    <Anchor point="BOTTOMLEFT" x="12" y="75"/>
+                    <Anchor point="BOTTOMLEFT" x="12" y="107"/>
                 </Anchors>
             </CheckButton>
+            <Button name="$parentFindMatchButton" parentKey="findMatchBtn" inherits="UIPanelButtonTemplate" text="Find match">
+                <Size x="430" y="28"/>
+                <Anchors>
+                    <Anchor point="BOTTOMLEFT" x="15" y="74"/>
+                </Anchors>
+            </Button>
             <Button name="$parentChallengeButton" parentKey="challengeBtn" inherits="UIPanelButtonTemplate" text="Challenge Player">
                 <Size x="211" y="28"/>
                 <Anchors>
