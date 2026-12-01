@@ -179,6 +179,10 @@ function DeltaChess:ApplyNetworkResult(game, result, reason)
             board:Resign(loser)
         end
     end
+    -- Includes resignations: Game:Resign finishes with 1-0 / 0-1 and fires OnOver.
+    if self.ApplyRatedGameResult then
+        self:ApplyRatedGameResult(game, result)
+    end
     self.netGames[game.id] = nil
     self:ShowNetworkEnd(game.id)
 end
@@ -299,6 +303,16 @@ function DeltaChess:StartNetworkGame(game)
         board:SetClock(COLOR.BLACK, ((hostWhite and clock.opponentTime or clock.hostTime) or 0) * 60)
         board:SetIncrement(COLOR.WHITE, (hostWhite and clock.hostInc or clock.opponentInc) or 0)
         board:SetIncrement(COLOR.BLACK, (hostWhite and clock.opponentInc or clock.hostInc) or 0)
+    end
+    board:SetGameMeta("ranked", game.ranked and true or false)
+    local bracket = "unlimited"
+    if clock then
+        bracket = self:ClockBracket(clock.hostTime or 10, clock.hostInc or 0)
+    end
+    board:SetGameMeta("bracket", bracket)
+    local oppId = game.player and game.player.ChessId and game.player:ChessId()
+    if oppId and type(oppId.elo) == "number" then
+        board:SetGameMeta("opponentElo", oppId.elo)
     end
     DeltaChess.StoreBoard(game.id, board)
     self.netGames[game.id] = game

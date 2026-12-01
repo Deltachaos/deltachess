@@ -129,20 +129,10 @@
                             <Anchor point="TOPLEFT" relativeTo="$parentModeQuick" relativePoint="BOTTOMLEFT" x="0" y="-16"/>
                             <Anchor point="BOTTOMRIGHT"/>
                         </Anchors>
-                        <Layers>
-                            <Layer level="OVERLAY">
-                                <FontString parentKey="desc" inherits="GameFontHighlight" justifyH="LEFT" text="Join any open lobby, or create a ranked Rapid 10+5 game.">
-                                    <Anchors>
-                                        <Anchor point="TOPLEFT" x="0" y="0"/>
-                                        <Anchor point="TOPRIGHT" x="-20" y="0"/>
-                                    </Anchors>
-                                </FontString>
-                            </Layer>
-                        </Layers>
                         <Frames>
                             <ScrollFrame name="$parentLobbiesScroll" parentKey="lobbiesScroll" inherits="UIPanelScrollFrameTemplate">
                                 <Anchors>
-                                    <Anchor point="TOPLEFT" x="0" y="-28"/>
+                                    <Anchor point="TOPLEFT" x="0" y="0"/>
                                     <Anchor point="BOTTOMRIGHT" x="-20" y="55"/>
                                 </Anchors>
                                 <ScrollChild>

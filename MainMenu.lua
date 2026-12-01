@@ -161,6 +161,53 @@ function DeltaChess:ApplyEloForBracket(bracket)
     chess:Elo(self:GetRating(bracket))
 end
 
+function DeltaChess:SetRating(bracket, value)
+    self:EnsureRatings()
+    local key = bracket or "rapid"
+    self.db.ratings[key] = value
+    self:ApplyEloForBracket(key)
+    if self.UpdateProfileBar then
+        self:UpdateProfileBar()
+    end
+end
+
+-- Apply Elo for a finished ranked network game. Result is from White ("1-0", "0-1", "1/2-1/2").
+function DeltaChess:ApplyRatedGameResult(game, result)
+    if not game or not game.ranked or game._ratingApplied then return end
+    if result ~= "1-0" and result ~= "0-1" and result ~= "1/2-1/2" then return end
+    local chess = self:Chess()
+    if not chess or not chess.EloAfter then return end
+
+    local board = DeltaChess.GetBoard(game.id)
+    local bracket = (board and board:GetGameMeta("bracket")) or "rapid"
+    local myRating = self:GetRating(bracket)
+    local oppElo = board and board:GetGameMeta("opponentElo")
+    if type(oppElo) ~= "number" then
+        local id = game.player and game.player.ChessId and game.player:ChessId()
+        oppElo = id and id.elo
+    end
+    if type(oppElo) ~= "number" then return end
+
+    local myColor = game.color
+    local whiteRating = myColor == COLOR.WHITE and myRating or oppElo
+    local blackRating = myColor == COLOR.BLACK and myRating or oppElo
+    local whiteNew, blackNew, whiteDelta, blackDelta = chess:EloAfter(whiteRating, blackRating, result)
+    if not whiteNew then return end
+
+    local newRating = myColor == COLOR.WHITE and whiteNew or blackNew
+    local delta = myColor == COLOR.WHITE and whiteDelta or blackDelta
+    game._ratingApplied = true
+    if board then
+        board:SetGameMeta("_ratingApplied", true)
+    end
+
+    local stored = math.floor(newRating + 0.5)
+    local deltaRounded = math.floor(delta + (delta >= 0 and 0.5 or -0.5))
+    self:SetRating(bracket, stored)
+    local sign = deltaRounded >= 0 and "+" or ""
+    self:Print(string.format("Rating (%s): %d (%s%d)", bracket, stored, sign, deltaRounded))
+end
+
 function DeltaChess:GetPlayTimeSelection()
     local frame = self.frames.mainMenu
     if not frame or not frame.playState then
