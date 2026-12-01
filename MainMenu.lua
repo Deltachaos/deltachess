@@ -1,4 +1,4 @@
--- MainMenu.lua - Tabbed Play / Lobbies / History menu
+-- MainMenu.lua - Tabbed Play / History menu (Quick includes open lobbies)
 
 local DeltaChess = LibStub("DeltaChess-1.0")
 local DeltaChessFramework = LibStub("DeltachessFramework-1.0")
@@ -37,25 +37,66 @@ local function highlightButton(btn, selected)
     end
 end
 
--- Bottom Play actions: full parent width, ~10% taller than the old 32px buttons.
-local ACTION_BTN_HEIGHT = 45
-local ACTION_BTN_GAP = 10
-
-local function layoutFullWidthActionButtons(parent, buttons)
-    if not parent or not buttons or #buttons == 0 then return end
-    local width = math.floor(parent:GetWidth() or 0)
-    if width < 100 then width = 560 end
+-- Evenly space a row of buttons across a parent's width.
+local function layoutFullWidthRow(anchorParent, buttons, opts)
+    if not anchorParent or not buttons or #buttons == 0 then return end
+    opts = opts or {}
+    local gap = opts.gap or 4
+    local height = opts.height or 24
+    local widthParent = opts.widthParent or anchorParent
+    local width = math.floor(widthParent:GetWidth() or 0)
+    if width < 100 then width = opts.fallbackWidth or 560 end
     local count = #buttons
-    local btnWidth = math.floor((width - ACTION_BTN_GAP * (count - 1)) / count)
+    local btnWidth = math.floor((width - gap * (count - 1)) / count)
+    local point = opts.point or "TOPLEFT"
+    local relativePoint = opts.relativePoint or point
+    local x = opts.x or 0
+    local y = opts.y or 0
     for i = 1, count do
         local btn = buttons[i]
-        btn:SetSize(btnWidth, ACTION_BTN_HEIGHT)
+        btn:SetSize(btnWidth, height)
         btn:ClearAllPoints()
         if i == 1 then
-            btn:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0)
+            btn:SetPoint(point, anchorParent, relativePoint, x, y)
         else
-            btn:SetPoint("LEFT", buttons[i - 1], "RIGHT", ACTION_BTN_GAP, 0)
+            btn:SetPoint("LEFT", buttons[i - 1], "RIGHT", gap, 0)
         end
+    end
+end
+
+function DeltaChess:LayoutMainMenuNavButtons()
+    local frame = self.frames and self.frames.mainMenu
+    if not frame then return end
+    if frame.profileBar and frame.tabPlay then
+        layoutFullWidthRow(frame.profileBar, {
+            frame.tabPlay,
+            frame.tabPuzzle,
+            frame.tabHistory,
+            frame.tabAchievements,
+            frame.tabAbout,
+        }, {
+            point = "TOPLEFT",
+            relativePoint = "BOTTOMLEFT",
+            x = 0,
+            y = -8,
+            gap = 4,
+            height = 24,
+            widthParent = frame.profileBar,
+        })
+    end
+    if frame.playPanel and frame.playPanel.modeQuick then
+        layoutFullWidthRow(frame.playPanel, {
+            frame.playPanel.modeQuick,
+            frame.playPanel.modeCustom,
+            frame.playPanel.modeBot,
+        }, {
+            point = "TOPLEFT",
+            relativePoint = "TOPLEFT",
+            x = 0,
+            y = 0,
+            gap = 8,
+            height = 28,
+        })
     end
 end
 
@@ -63,16 +104,31 @@ function DeltaChess:LayoutPlayActionButtons()
     local frame = self.frames and self.frames.mainMenu
     if not frame then return end
     if frame.quickArea and frame.quickArea.quickFindBtn then
-        layoutFullWidthActionButtons(frame.quickArea, { frame.quickArea.quickFindBtn })
+        layoutFullWidthRow(frame.quickArea, { frame.quickArea.quickFindBtn }, {
+            point = "BOTTOMLEFT",
+            relativePoint = "BOTTOMLEFT",
+            gap = 10,
+            height = 45,
+        })
     end
     if frame.customArea and frame.customArea.findMatchBtn and frame.customArea.challengeFriendBtn then
-        layoutFullWidthActionButtons(frame.customArea, {
+        layoutFullWidthRow(frame.customArea, {
             frame.customArea.findMatchBtn,
             frame.customArea.challengeFriendBtn,
+        }, {
+            point = "BOTTOMLEFT",
+            relativePoint = "BOTTOMLEFT",
+            gap = 10,
+            height = 45,
         })
     end
     if frame.botArea and frame.botArea.playBotBtn then
-        layoutFullWidthActionButtons(frame.botArea, { frame.botArea.playBotBtn })
+        layoutFullWidthRow(frame.botArea, { frame.botArea.playBotBtn }, {
+            point = "BOTTOMLEFT",
+            relativePoint = "BOTTOMLEFT",
+            gap = 10,
+            height = 45,
+        })
     end
 end
 
@@ -183,6 +239,17 @@ function DeltaChess:UpdateFindMatchButton()
     end
 end
 
+function DeltaChess:UpdateOpenBoardButton()
+    local frame = self.frames and self.frames.mainMenu
+    local btn = frame and frame.profileBar and frame.profileBar.openBoardBtn
+    if not btn then return end
+    if self:GetMostRecentOpenableGameId() then
+        btn:Enable()
+    else
+        btn:Disable()
+    end
+end
+
 function DeltaChess:UpdateProfileBar()
     local frame = self.frames.mainMenu
     if not frame or not frame.profileBar then return end
@@ -197,6 +264,7 @@ function DeltaChess:UpdateProfileBar()
     if frame.profileBar.bg then
         frame.profileBar.bg:SetColorTexture(0.08, 0.1, 0.14, 0.9)
     end
+    self:UpdateOpenBoardButton()
 end
 
 function DeltaChess:SelectMainMenuTab(tab)
@@ -205,7 +273,6 @@ function DeltaChess:SelectMainMenuTab(tab)
     frame.activeTab = tab
     local panels = {
         play = frame.playPanel,
-        lobbies = frame.lobbiesPanel,
         puzzle = frame.puzzlePanel,
         history = frame.historyPanel,
         achievements = frame.achievementsPanel,
@@ -217,15 +284,12 @@ function DeltaChess:SelectMainMenuTab(tab)
         end
     end
     highlightButton(frame.tabPlay, tab == "play")
-    highlightButton(frame.tabLobbies, tab == "lobbies")
     highlightButton(frame.tabPuzzle, tab == "puzzle")
     highlightButton(frame.tabHistory, tab == "history")
     highlightButton(frame.tabAchievements, tab == "achievements")
     highlightButton(frame.tabAbout, tab == "about")
     if tab == "history" then
         self:RefreshMainMenuContent()
-    elseif tab == "lobbies" then
-        self:RefreshLobbiesPanel()
     elseif tab == "about" then
         self:RefreshAboutPanel()
     elseif tab == "play" then
@@ -254,6 +318,8 @@ function DeltaChess:SelectPlayMode(mode)
         self:UpdateCustomPlayVisibility()
     elseif mode == "bot" then
         self:EnsureBotControls()
+    elseif mode == "quick" then
+        self:RefreshLobbiesPanel()
     end
     self:LayoutPlayActionButtons()
 end
@@ -618,18 +684,23 @@ end
 
 function DeltaChess:RefreshLobbiesTabLabel()
     local frame = self.frames.mainMenu
-    if not frame or not frame.tabLobbies then return end
-    frame.tabLobbies:SetText(string.format("Lobbies (%d)", self:CountOpenLobbies()))
+    if not frame or not frame.playPanel or not frame.playPanel.modeQuick then return end
+    frame.playPanel.modeQuick:SetText(string.format("Quick (%d)", self:CountOpenLobbies()))
 end
 
 function DeltaChess:RefreshLobbiesPanel()
     local frame = self.frames.mainMenu
-    if not frame or not frame.lobbiesPanel then return end
+    local quick = frame and frame.quickArea
+    if not quick or not quick.lobbiesScroll then return end
     self:RefreshLobbiesTabLabel()
-    local scrollChild = frame.lobbiesPanel.scrollChild or ChessMainMenuLobbiesChild
-    if frame.lobbiesPanel.lobbiesScroll and frame.lobbiesPanel.lobbiesScroll:GetScrollChild() ~= scrollChild then
-        frame.lobbiesPanel.lobbiesScroll:SetScrollChild(scrollChild)
+    local scrollChild = quick.scrollChild or ChessMainMenuLobbiesChild
+    if quick.lobbiesScroll:GetScrollChild() ~= scrollChild then
+        quick.lobbiesScroll:SetScrollChild(scrollChild)
     end
+    local rowWidth = math.floor(quick.lobbiesScroll:GetWidth() or 0)
+    if rowWidth < 100 then rowWidth = 545 end
+    scrollChild:SetWidth(rowWidth)
+
     for _, child in ipairs({ scrollChild:GetChildren() }) do
         child:Hide()
         child:SetParent(nil)
@@ -645,6 +716,7 @@ function DeltaChess:RefreshLobbiesPanel()
     if #list == 0 then
         local empty = scrollChild:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         empty:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, 0)
+        empty:SetJustifyH("LEFT")
         empty:SetText("No open lobbies")
         empty:SetTextColor(0.5, 0.5, 0.5)
         scrollChild:SetHeight(40)
@@ -653,6 +725,7 @@ function DeltaChess:RefreshLobbiesPanel()
     for i = 1, #list do
         local lobby = list[i]
         local row = CreateFrame("Button", nil, scrollChild, "DeltaChessLobbyRowTemplate")
+        row:SetWidth(rowWidth)
         row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
         if i % 2 == 0 then
             row.bg:SetColorTexture(0.1, 0.1, 0.1, 0.5)
@@ -832,12 +905,12 @@ function DeltaChess:WireMainMenu()
     frame.scrollChild = scrollChild
     frame.historyScroll = historyScroll
 
-    local lobbiesScroll = frame.lobbiesPanel.lobbiesScroll
+    local lobbiesScroll = frame.quickArea.lobbiesScroll
     local lobbyChild = lobbiesScroll.scrollChild or ChessMainMenuLobbiesChild
     if lobbiesScroll:GetScrollChild() ~= lobbyChild then
         lobbiesScroll:SetScrollChild(lobbyChild)
     end
-    frame.lobbiesPanel.scrollChild = lobbyChild
+    frame.quickArea.scrollChild = lobbyChild
 
     frame.dndCheck = frame.profileBar.dndCheck
     SetCheckLabel(frame.dndCheck, "DND")
@@ -858,8 +931,26 @@ function DeltaChess:WireMainMenu()
         GameTooltip:Hide()
     end)
 
+    local openBoardBtn = frame.profileBar.openBoardBtn
+    openBoardBtn:SetScript("OnClick", function()
+        if DeltaChess:OpenMostRecentGame() then
+            if DeltaChess.frames.mainMenu then
+                DeltaChess.frames.mainMenu:Hide()
+            end
+        end
+    end)
+    openBoardBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("Open Board")
+        GameTooltip:AddLine("Open the most recent active or paused game.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    openBoardBtn:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    self:UpdateOpenBoardButton()
+
     frame.tabPlay:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("play") end)
-    frame.tabLobbies:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("lobbies") end)
     frame.tabPuzzle:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("puzzle") end)
     frame.tabHistory:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("history") end)
     frame.tabAchievements:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("achievements") end)
@@ -975,7 +1066,8 @@ function DeltaChess:WireMainMenu()
     if chess and chess.session and chess.session.OnLobbies then
         chess.session:OnLobbies(function()
             DeltaChess:RefreshLobbiesTabLabel()
-            if DeltaChess.frames.mainMenu and DeltaChess.frames.mainMenu.activeTab == "lobbies" then
+            local menu = DeltaChess.frames.mainMenu
+            if menu and menu.activeTab == "play" and menu.playState and menu.playState.mode == "quick" then
                 DeltaChess:RefreshLobbiesPanel()
             end
         end)
@@ -993,9 +1085,11 @@ function DeltaChess:ShowMainMenu()
     self:EnsureRatings()
     self:UpdateProfileBar()
     self.frames.mainMenu.dndCheck:SetChecked(self.db.settings.dnd)
+    self:UpdateOpenBoardButton()
     self:RefreshLobbiesTabLabel()
     self:UpdateFindMatchButton()
     self:SelectMainMenuTab(self.frames.mainMenu.activeTab or "play")
     self.frames.mainMenu:Show()
+    self:LayoutMainMenuNavButtons()
     self:LayoutPlayActionButtons()
 end

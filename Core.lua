@@ -475,6 +475,36 @@ function DeltaChess:IsWaitingInAnyGame()
     return false
 end
 
+-- Prefer the newest active game; otherwise the newest paused game (minimap right-click).
+function DeltaChess:GetMostRecentOpenableGameId()
+    local activeId, activeTime = nil, 0
+    local pausedId, pausedTime = nil, 0
+    if self.db and self.db.games then
+        for gameId, board in pairs(self.db.games) do
+            local startTime = board:GetStartTime() or 0
+            if board:IsActive() and startTime > activeTime then
+                activeId = gameId
+                activeTime = startTime
+            elseif board:IsPaused() and startTime > pausedTime then
+                pausedId = gameId
+                pausedTime = startTime
+            end
+        end
+    end
+    return activeId or pausedId
+end
+
+function DeltaChess:OpenMostRecentGame()
+    local gameId = self:GetMostRecentOpenableGameId()
+    if not gameId then return false end
+    local board = DeltaChess.GetBoard(gameId)
+    if board and board:IsPaused() and not board:OneOpponentIsEngine() then
+        self:RequestUnpause(gameId)
+    end
+    self:ShowChessBoard(gameId)
+    return true
+end
+
 -- Refresh the main-menu game list when it is open (turn, pause, ended, …).
 function DeltaChess:RefreshGameListIfShown()
     local menu = self.frames and self.frames.mainMenu

@@ -234,7 +234,7 @@
     </Frame>
 
     <Button name="DeltaChessLobbyRowTemplate" virtual="true">
-        <Size x="610" y="36"/>
+        <Size x="545" y="36"/>
         <Layers>
             <Layer level="BACKGROUND">
                 <Texture parentKey="bg" setAllPoints="true"/>

@@ -42,29 +42,7 @@ function DeltaChess.Minimap:Initialize()
         if button == "LeftButton" then
             DeltaChess:ShowMainMenu()
         elseif button == "RightButton" then
-            -- Prefer a running game; otherwise resume the most recent paused one
-            local activeId, activeTime = nil, 0
-            local pausedId, pausedTime = nil, 0
-            if DeltaChess.db and DeltaChess.db.games then
-                for gameId, board in pairs(DeltaChess.db.games) do
-                    local startTime = board:GetStartTime() or 0
-                    if board:IsActive() and startTime > activeTime then
-                        activeId = gameId
-                        activeTime = startTime
-                    elseif board:IsPaused() and startTime > pausedTime then
-                        pausedId = gameId
-                        pausedTime = startTime
-                    end
-                end
-            end
-            local gameId = activeId or pausedId
-            if gameId then
-                local board = DeltaChess.GetBoard(gameId)
-                if board and board:IsPaused() and not board:OneOpponentIsEngine() then
-                    DeltaChess:RequestUnpause(gameId)
-                end
-                DeltaChess:ShowChessBoard(gameId)
-            else
+            if not DeltaChess:OpenMostRecentGame() then
                 DeltaChess:ShowMainMenu()
             end
         end

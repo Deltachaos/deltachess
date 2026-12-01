@@ -42,13 +42,13 @@
                         <FontString parentKey="nameText" inherits="GameFontNormalLarge" justifyH="LEFT">
                             <Anchors>
                                 <Anchor point="LEFT" x="10" y="6"/>
-                                <Anchor point="RIGHT" x="-120" y="6"/>
+                                <Anchor point="RIGHT" x="-210" y="6"/>
                             </Anchors>
                         </FontString>
                         <FontString parentKey="ratingsText" inherits="GameFontNormalSmall" justifyH="LEFT">
                             <Anchors>
                                 <Anchor point="LEFT" x="10" y="-10"/>
-                                <Anchor point="RIGHT" x="-120" y="-10"/>
+                                <Anchor point="RIGHT" x="-210" y="-10"/>
                             </Anchors>
                         </FontString>
                     </Layer>
@@ -56,9 +56,15 @@
                 <Frames>
                     <CheckButton name="$parentDndCheck" parentKey="dndCheck" inherits="UICheckButtonTemplate">
                         <Anchors>
-                            <Anchor point="RIGHT" x="-8" y="0"/>
+                            <Anchor point="RIGHT" x="-30" y="0"/>
                         </Anchors>
                     </CheckButton>
+                    <Button name="$parentOpenBoard" parentKey="openBoardBtn" inherits="UIPanelButtonTemplate" text="Open Board">
+                        <Size x="100" y="24"/>
+                        <Anchors>
+                            <Anchor point="RIGHT" relativeTo="$parentDndCheck" relativePoint="LEFT" x="-8" y="0"/>
+                        </Anchors>
+                    </Button>
                 </Frames>
             </Frame>
 
@@ -68,19 +74,13 @@
                     <Anchor point="TOPLEFT" relativeTo="$parentProfile" relativePoint="BOTTOMLEFT" x="0" y="-8"/>
                 </Anchors>
             </Button>
-            <Button name="$parentTabLobbies" parentKey="tabLobbies" inherits="UIPanelButtonTemplate" text="Lobbies (0)">
-                <Size x="110" y="24"/>
+            <Button name="$parentTabPuzzle" parentKey="tabPuzzle" inherits="UIPanelButtonTemplate" text="Puzzle">
+                <Size x="90" y="24"/>
                 <Anchors>
                     <Anchor point="LEFT" relativeTo="$parentTabPlay" relativePoint="RIGHT" x="4" y="0"/>
                 </Anchors>
             </Button>
-            <Button name="$parentTabPuzzle" parentKey="tabPuzzle" inherits="UIPanelButtonTemplate" text="Puzzle">
-                <Size x="90" y="24"/>
-                <Anchors>
-                    <Anchor point="LEFT" relativeTo="$parentTabLobbies" relativePoint="RIGHT" x="4" y="0"/>
-                </Anchors>
-            </Button>
-            <Button name="$parentTabHistory" parentKey="tabHistory" inherits="UIPanelButtonTemplate" text="History">
+            <Button name="$parentTabHistory" parentKey="tabHistory" inherits="UIPanelButtonTemplate" text="Games">
                 <Size x="90" y="24"/>
                 <Anchors>
                     <Anchor point="LEFT" relativeTo="$parentTabPuzzle" relativePoint="RIGHT" x="4" y="0"/>
@@ -134,12 +134,23 @@
                                 <FontString parentKey="desc" inherits="GameFontHighlight" justifyH="LEFT" text="Join any open lobby, or create a ranked Rapid 10+5 game.">
                                     <Anchors>
                                         <Anchor point="TOPLEFT" x="0" y="0"/>
-                                        <Anchor point="TOPRIGHT" x="0" y="0"/>
+                                        <Anchor point="TOPRIGHT" x="-20" y="0"/>
                                     </Anchors>
                                 </FontString>
                             </Layer>
                         </Layers>
                         <Frames>
+                            <ScrollFrame name="$parentLobbiesScroll" parentKey="lobbiesScroll" inherits="UIPanelScrollFrameTemplate">
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" x="0" y="-28"/>
+                                    <Anchor point="BOTTOMRIGHT" x="-20" y="55"/>
+                                </Anchors>
+                                <ScrollChild>
+                                    <Frame name="ChessMainMenuLobbiesChild" parentKey="scrollChild">
+                                        <Size x="545" y="1"/>
+                                    </Frame>
+                                </ScrollChild>
+                            </ScrollFrame>
                             <Button name="$parentQuickFind" parentKey="quickFindBtn" inherits="UIPanelButtonTemplate" text="Find match">
                                 <Size x="560" y="45"/>
                                 <Anchors>
@@ -384,26 +395,6 @@
                             </Button>
                         </Frames>
                     </Frame>
-                </Frames>
-            </Frame>
-
-            <Frame name="$parentLobbiesPanel" parentKey="lobbiesPanel" hidden="true">
-                <Anchors>
-                    <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
-                    <Anchor point="BOTTOMRIGHT" x="-40" y="52"/>
-                </Anchors>
-                <Frames>
-                    <ScrollFrame name="$parentScroll" parentKey="lobbiesScroll" inherits="UIPanelScrollFrameTemplate">
-                        <Anchors>
-                            <Anchor point="TOPLEFT"/>
-                            <Anchor point="BOTTOMRIGHT"/>
-                        </Anchors>
-                        <ScrollChild>
-                            <Frame name="ChessMainMenuLobbiesChild" parentKey="scrollChild">
-                                <Size x="610" y="1"/>
-                            </Frame>
-                        </ScrollChild>
-                    </ScrollFrame>
                 </Frames>
             </Frame>
 
