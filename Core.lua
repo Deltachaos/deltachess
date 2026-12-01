@@ -129,24 +129,33 @@ local function Initialize()
         end
     end)
 
-    -- Periodic ticker: archive ended games and update minimap highlight
+    -- Periodic ticker: finish network ends, then archive boards and update minimap.
+    -- WatchNetworkClocks must run before SaveGameToHistory: archiving RemoveBoard's the
+    -- board, and Flag/Over + rating need GetBoard (and chess.game must be cleared).
     DeltaChess.CreateTicker(2, function()
+        if DeltaChess.WatchNetworkClocks then
+            DeltaChess:WatchNetworkClocks()
+        end
+
         -- Move ended games from db.games to history
         if DeltaChess.db and DeltaChess.db.games then
             for gameId, board in pairs(DeltaChess.db.games) do
                 if board:IsEnded() then
-                    -- Update the frame before saving (which removes the board)
-                    if DeltaChess.UI and DeltaChess.UI.activeFrame and DeltaChess.UI.activeFrame.gameId == gameId then
-                        DeltaChess.UI:UpdateBoard(DeltaChess.UI.activeFrame)
+                    -- Keep networked games until LibChessMultiplayer finishes (clears chess.game).
+                    local net = DeltaChess.NetworkGame and DeltaChess:NetworkGame(gameId)
+                    if net and not net.over and DeltaChess.AnnounceNetworkEnd then
+                        DeltaChess:AnnounceNetworkEnd(net, board)
                     end
-                    DeltaChess:SaveGameToHistory(board)
+                    if not (net and not net.over) then
+                        if DeltaChess.UI and DeltaChess.UI.activeFrame and DeltaChess.UI.activeFrame.gameId == gameId then
+                            DeltaChess.UI:UpdateBoard(DeltaChess.UI.activeFrame)
+                        end
+                        DeltaChess:SaveGameToHistory(board)
+                    end
                 end
             end
         end
 
-        if DeltaChess.WatchNetworkClocks then
-            DeltaChess:WatchNetworkClocks()
-        end
         if DeltaChess.SaveChessSession then
             DeltaChess:SaveChessSession()
         end
@@ -1429,7 +1438,10 @@ function DeltaChess:ShowPlayerListPopup(source, parentFrame, onSelect)
             
             local displayName = entryInfo.displayName
             local selectValue = entryInfo.selectValue
-            
+
+            if entry.elo and self.AppendElo then
+                displayName = self:AppendElo(displayName, entry.elo)
+            end
             if dnd then
                 displayName = displayName .. " |cFFFF6666(DND)|r"
             end

@@ -48,8 +48,22 @@ function DeltaChess:RestoreChessSession()
     if not game then return end
     self:BindNetworkGame(game)
     self.netGames[game.id] = game
-    local board = DeltaChess.GetBoard(game.id)
+    local board = self:NetworkBoard(game.id)
     if not board then
+        -- Nothing left to play; clear the stuck multiplayer session.
+        game:Over("1/2-1/2", "abort")
+        self.netGames[game.id] = nil
+        self:SaveChessSession()
+        self:Print("Cleared a stale multiplayer session (board was missing).")
+        return
+    end
+    if board:IsEnded() then
+        self:AnnounceNetworkEnd(game, board)
+        self:SaveChessSession()
+        return
+    end
+    if not DeltaChess.GetBoard(game.id) then
+        -- Ended board lived only in history; session should already be finished above.
         self:Print("A multiplayer game is still in progress, but the board was not saved.")
         return
     end
@@ -143,8 +157,12 @@ end
 
 function DeltaChess:WireResult(board)
     local result = board:GetGameResult()
-    if result == COLOR.WHITE or result == "white" then return "1-0" end
-    if result == COLOR.BLACK or result == "black" then return "0-1" end
+    if result == COLOR.WHITE or result == "white" or result == "WHITE" or result == REASON.WHITE then
+        return "1-0"
+    end
+    if result == COLOR.BLACK or result == "black" or result == "BLACK" or result == REASON.BLACK then
+        return "0-1"
+    end
     return "1/2-1/2"
 end
 
@@ -155,36 +173,59 @@ function DeltaChess:AnnounceNetworkEnd(game, board)
     if reason == REASON.REASON_TIMEOUT then
         local winner = board:GetGameResult()
         local loser = (winner == COLOR.WHITE or winner == "white") and COLOR.BLACK or COLOR.WHITE
+        local result = loser == COLOR.WHITE and "0-1" or "1-0"
+        -- Flag refuses while paused / without clock; Over still finishes and clears chess.game.
         game:Flag(loser)
+        if not game.over then
+            game:Over(result, "flag")
+        end
         return
     end
     game:Over(self:WireResult(board), reason or "mate")
 end
 
+function DeltaChess:NetworkBoard(gameId)
+    local board = DeltaChess.GetBoard(gameId)
+    if board then return board end
+    -- Board may already be archived (timeout race); still need it to finish/rate.
+    if self.BoardFromHistory then
+        local fromHistory = select(1, self:BoardFromHistory(gameId))
+        if fromHistory then return fromHistory end
+    end
+    return nil
+end
+
 function DeltaChess:ApplyNetworkResult(game, result, reason)
-    local board = DeltaChess.GetBoard(game.id)
-    if not board then return end
-    if not board:IsEnded() then
+    local board = self:NetworkBoard(game.id)
+    if not board then
+        self.netGames[game.id] = nil
+        return
+    end
+    local active = DeltaChess.GetBoard(game.id)
+    if active and not active:IsEnded() then
         local loser = result == "1-0" and COLOR.BLACK or COLOR.WHITE
         if reason == "flag" or reason == "timeout" then
-            board:SetClock(loser, 0)
-            board:SetIncrement(loser, 0)
-            board:SetGameMeta("timeoutPlayer", loser == COLOR.WHITE and board:GetWhitePlayerName() or board:GetBlackPlayerName())
-            if not board:IsEnded() then
-                board:EndGame()
+            active:SetClock(loser, 0)
+            active:SetIncrement(loser, 0)
+            active:SetGameMeta("timeoutPlayer", loser == COLOR.WHITE and active:GetWhitePlayerName() or active:GetBlackPlayerName())
+            if not active:IsEnded() then
+                active:EndGame()
             end
         elseif result == "1/2-1/2" then
-            board:EndGame()
+            active:EndGame()
         else
-            board:Resign(loser)
+            active:Resign(loser)
         end
+        board = active
     end
     -- Includes resignations: Game:Resign finishes with 1-0 / 0-1 and fires OnOver.
     if self.ApplyRatedGameResult then
         self:ApplyRatedGameResult(game, result)
     end
     self.netGames[game.id] = nil
-    self:ShowNetworkEnd(game.id)
+    if active then
+        self:ShowNetworkEnd(game.id)
+    end
 end
 
 function DeltaChess:ApplyNetworkMove(game, uci, times, fromOpponent)
@@ -228,15 +269,21 @@ function DeltaChess:ApplyNetworkMove(game, uci, times, fromOpponent)
 end
 
 function DeltaChess:WatchNetworkClocks()
-    if not self.netGames then return end
+    self.netGames = self.netGames or {}
+    -- Re-attach the live session game if the board was archived before Flag ran.
+    if self.chess and self.chess.game and not self.chess.game.over then
+        self.netGames[self.chess.game.id] = self.netGames[self.chess.game.id] or self.chess.game
+    end
     for gameId, game in pairs(self.netGames) do
         if game.over then
             self.netGames[gameId] = nil
         else
-            local board = DeltaChess.GetBoard(gameId)
+            local board = self:NetworkBoard(gameId)
             if board and board:IsEnded() then
                 self:AnnounceNetworkEnd(game, board)
-                self:ShowNetworkEnd(gameId)
+                if DeltaChess.GetBoard(gameId) then
+                    self:ShowNetworkEnd(gameId)
+                end
                 if game.over then self.netGames[gameId] = nil end
             end
         end
@@ -304,15 +351,25 @@ function DeltaChess:StartNetworkGame(game)
         board:SetIncrement(COLOR.WHITE, (hostWhite and clock.hostInc or clock.opponentInc) or 0)
         board:SetIncrement(COLOR.BLACK, (hostWhite and clock.opponentInc or clock.hostInc) or 0)
     end
-    board:SetGameMeta("ranked", game.ranked and true or false)
-    local bracket = "unlimited"
-    if clock then
-        bracket = self:ClockBracket(clock.hostTime or 10, clock.hostInc or 0)
-    end
+    local ranked = game.ranked ~= false
+    board:SetGameMeta("ranked", ranked and true or false)
+    -- Prefer the live clock bracket so a stale _nextGameBracket cannot mis-label the game.
+    local bracket = self:BracketFromClock(clock) or self._nextGameBracket or "unlimited"
+    self._nextGameBracket = nil
     board:SetGameMeta("bracket", bracket)
+    local myElo = (type(game.elo) == "number" and game.elo) or self:GetRating(bracket)
     local oppId = game.player and game.player.ChessId and game.player:ChessId()
-    if oppId and type(oppId.elo) == "number" then
-        board:SetGameMeta("opponentElo", oppId.elo)
+    local known = self.chess and self.chess.Identity and self.chess:Identity(game.player)
+    local oppElo = (type(game.opponentElo) == "number" and game.opponentElo)
+        or (oppId and type(oppId.elo) == "number" and oppId.elo)
+        or (known and type(known.elo) == "number" and known.elo)
+        or nil
+    local whiteElo = myColor == COLOR.WHITE and myElo or oppElo
+    local blackElo = myColor == COLOR.BLACK and myElo or oppElo
+    self:StoreBoardElos(board, whiteElo, blackElo, myColor)
+    -- Advertise this game's bracket rating for the rest of the session.
+    if self.ApplyEloForBracket then
+        self:ApplyEloForBracket(bracket)
     end
     DeltaChess.StoreBoard(game.id, board)
     self.netGames[game.id] = game
@@ -334,7 +391,15 @@ function DeltaChess:BindChess(chess)
         local sideText = string.format("|cFFFFD100Your Side:|r  %s", side)
         local clockLine = "|cFFFFD100Clock:|r  " .. clockText(offer.clock, offer.yourColor)
         local ranked = offer.ranked and "\n|cFFFFD100Ranked|r" or ""
-        local settingsText = sideText .. "\n" .. clockLine .. ranked
+        local oppId = offer.player and offer.player.ChessId and offer.player:ChessId()
+        local offerElo = (type(offer.elo) == "number" and offer.elo)
+            or (oppId and type(oppId.elo) == "number" and oppId.elo)
+            or nil
+        local eloLine = ""
+        if type(offerElo) == "number" and self.FormatElo then
+            eloLine = "\n|cFFFFD100Rating:|r  " .. self:FormatElo(offerElo)
+        end
+        local settingsText = sideText .. "\n" .. clockLine .. ranked .. eloLine
         DeltaChess.Sound:PlayChallengeReceived()
         StaticPopup_Show("CHESS_CHALLENGE_RECEIVED", name, settingsText, offer)
     end)
@@ -441,20 +506,28 @@ function DeltaChess:FindMatch(opts)
         end,
     }
     if opts.quick then
-        self:ApplyEloForBracket("rapid")
+        self:RememberNextGameBracket("rapid")
         spec.any = true
         spec.ranked = true
         spec.clock = "10+5"
         spec.color = "random"
+        spec.elo = self:GetRating("rapid")
+        if self.ApplyEloForBracket then
+            self:ApplyEloForBracket("rapid")
+        end
     else
         local settings = self:BuildPlayGameSettings()
         if settings.handicapSeconds and settings.handicapSeconds > 0 then
             self:Print("|cFFFF0000Find match needs an equal clock. Use Challenge Friend for a handicap.|r")
             return
         end
-        self:ApplyEloForBracket(settings.bracket)
-        spec.ranked = settings.ranked and true or false
+        self:RememberNextGameBracket(settings.bracket)
+        spec.ranked = settings.ranked ~= false
         spec.color = settings.isRandom and "random" or settings.challengerColor
+        spec.elo = self:GetRating(settings.bracket)
+        if self.ApplyEloForBracket then
+            self:ApplyEloForBracket(settings.bracket)
+        end
         if settings.useClock then
             spec.clock = string.format("%s+%d", tostring(settings.timeMinutes), settings.incrementSeconds or 0)
         else
@@ -495,9 +568,13 @@ function DeltaChess:DiscoverPlayers(where, callback)
         for i = 1, #(list or {}) do
             local player = list[i]
             if player and not chess.session:IsMe(player) then
+                local known = chess.Identity and chess:Identity(player)
+                local chessId = player.ChessId and player:ChessId()
+                local elo = (known and known.elo) or (chessId and chessId.elo)
                 table.insert(responded, {
                     fullName = player:Address() or player.name or player:DisplayName(),
                     dnd = false,
+                    elo = type(elo) == "number" and elo or nil,
                 })
             end
         end
@@ -524,7 +601,8 @@ function DeltaChess:SendChallenge(gameSettings)
         color = math.random(2) == 1 and COLOR.WHITE or COLOR.BLACK
     end
     local spec = { color = color }
-    if gameSettings.ranked then
+    -- Default to rated unless the caller explicitly opts out.
+    if gameSettings.ranked ~= false then
         spec.ranked = true
     end
     if gameSettings.useClock then
@@ -543,8 +621,19 @@ function DeltaChess:SendChallenge(gameSettings)
             opponentInc = gameSettings.incrementSeconds or 0,
         }
     end
-    if gameSettings.bracket and self.ApplyEloForBracket then
-        self:ApplyEloForBracket(gameSettings.bracket)
+    local bracket = gameSettings.bracket
+    if not bracket and gameSettings.useClock then
+        bracket = self:ClockBracket(gameSettings.timeMinutes or 10, gameSettings.incrementSeconds or 0)
+    elseif not bracket then
+        bracket = "unlimited"
+    end
+    gameSettings.bracket = bracket
+    spec.elo = self:GetRating(bracket)
+    if self.ApplyEloForBracket then
+        self:ApplyEloForBracket(bracket)
+    end
+    if self.RememberNextGameBracket then
+        self:RememberNextGameBracket(bracket)
     end
     local watch = { done = false }
     local function fail(code, message)
@@ -573,7 +662,12 @@ end
 function DeltaChess:AcceptChallenge(challengeData)
     StaticPopup_Hide("CHESS_CHALLENGE_RECEIVED")
     if not challengeData or not challengeData.Accept then return end
+    local bracket = self:BracketFromClock(challengeData.clock) or "unlimited"
+    if self.RememberNextGameBracket then
+        self:RememberNextGameBracket(bracket)
+    end
     challengeData:Accept({
+        elo = self:GetRating(bracket),
         onFail = function(_, message)
             self:Print("|cFFFF0000" .. tostring(message or "Could not accept the challenge.") .. "|r")
         end,
@@ -813,9 +907,11 @@ function DeltaChess:TimeOut(gameId, color)
     end
     local game = self:NetworkGame(gameId)
     if game then
+        -- Flag/Over fires OnOver → ApplyNetworkResult (rating + end UI).
         self:AnnounceNetworkEnd(game, board)
+    else
+        self:ShowNetworkEnd(gameId)
     end
-    self:ShowNetworkEnd(gameId)
 end
 
 function DeltaChess:GetOpponent(gameId)

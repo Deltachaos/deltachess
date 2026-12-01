@@ -155,6 +155,18 @@ function DeltaChess:ClockBracket(minutes, increment)
     return "rapid"
 end
 
+function DeltaChess:BracketFromClock(clock)
+    if type(clock) ~= "table" then return "unlimited" end
+    local minutes = math.max(tonumber(clock.hostTime) or 0, tonumber(clock.opponentTime) or 0)
+    local increment = math.max(tonumber(clock.hostInc) or 0, tonumber(clock.opponentInc) or 0)
+    if minutes <= 0 and increment <= 0 then return "unlimited" end
+    return self:ClockBracket(minutes, increment)
+end
+
+function DeltaChess:RememberNextGameBracket(bracket)
+    self._nextGameBracket = bracket
+end
+
 function DeltaChess:ApplyEloForBracket(bracket)
     local chess = self:Chess()
     if not chess then return end
@@ -171,22 +183,151 @@ function DeltaChess:SetRating(bracket, value)
     end
 end
 
--- Apply Elo for a finished ranked network game. Result is from White ("1-0", "0-1", "1/2-1/2").
+-- M+/item-quality style Elo colors. Stops hold each band's color, then blend into the next.
+-- Bands: gray <300, green 300-599, blue 600-899, purple 900-1199,
+-- orange 1200-1499, pink 1500-1799, gold 1800+.
+local ELO_COLOR_STOPS = {
+    { 0,    0.616, 0.616, 0.616 }, -- gray
+    { 200,  0.616, 0.616, 0.616 },
+    { 300,  0.118, 1.000, 0.000 }, -- green
+    { 500,  0.118, 1.000, 0.000 },
+    { 600,  0.000, 0.439, 0.867 }, -- blue
+    { 800,  0.000, 0.439, 0.867 },
+    { 900,  0.639, 0.208, 0.933 }, -- purple
+    { 1100, 0.639, 0.208, 0.933 },
+    { 1200, 1.000, 0.502, 0.000 }, -- orange
+    { 1400, 1.000, 0.502, 0.000 },
+    { 1500, 1.000, 0.302, 1.000 }, -- pink
+    { 1700, 1.000, 0.302, 1.000 },
+    { 1800, 1.000, 0.820, 0.000 }, -- gold
+    { 2200, 1.000, 0.820, 0.000 },
+}
+
+function DeltaChess:GetEloColorRGB(elo)
+    elo = tonumber(elo)
+    if not elo then
+        return ELO_COLOR_STOPS[1][2], ELO_COLOR_STOPS[1][3], ELO_COLOR_STOPS[1][4]
+    end
+    if elo <= ELO_COLOR_STOPS[1][1] then
+        return ELO_COLOR_STOPS[1][2], ELO_COLOR_STOPS[1][3], ELO_COLOR_STOPS[1][4]
+    end
+    local last = ELO_COLOR_STOPS[#ELO_COLOR_STOPS]
+    if elo >= last[1] then
+        return last[2], last[3], last[4]
+    end
+    for i = 1, #ELO_COLOR_STOPS - 1 do
+        local a, b = ELO_COLOR_STOPS[i], ELO_COLOR_STOPS[i + 1]
+        if elo >= a[1] and elo <= b[1] then
+            local t = (b[1] > a[1]) and ((elo - a[1]) / (b[1] - a[1])) or 0
+            return a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t
+        end
+    end
+    return last[2], last[3], last[4]
+end
+
+function DeltaChess:GetEloColorCode(elo)
+    local r, g, b = self:GetEloColorRGB(elo)
+    return string.format("|cFF%02X%02X%02X",
+        math.floor(r * 255 + 0.5),
+        math.floor(g * 255 + 0.5),
+        math.floor(b * 255 + 0.5))
+end
+
+function DeltaChess:FormatElo(elo)
+    elo = tonumber(elo)
+    if not elo then return "" end
+    return string.format("%s%d|r", self:GetEloColorCode(elo), math.floor(elo + 0.5))
+end
+
+function DeltaChess:AppendElo(text, elo)
+    local eloText = self:FormatElo(elo)
+    if eloText == "" then return text or "" end
+    return (text or "") .. " " .. eloText
+end
+
+function DeltaChess:GetBoardSideElo(board, side)
+    if not board then return nil end
+    if side == COLOR.WHITE then
+        local elo = board:GetGameMeta("whiteElo")
+        if type(elo) == "number" then return elo end
+    elseif side == COLOR.BLACK then
+        local elo = board:GetGameMeta("blackElo")
+        if type(elo) == "number" then return elo end
+    end
+    if board.OneOpponentIsEngine and board:OneOpponentIsEngine() then
+        local engineElo = board.GetEngineElo and board:GetEngineElo()
+        local playerColor = board.GetPlayerColor and board:GetPlayerColor()
+        if side ~= playerColor and type(engineElo) == "number" then
+            return engineElo
+        end
+    end
+    return nil
+end
+
+function DeltaChess:StoreBoardElos(board, whiteElo, blackElo, myColor)
+    if not board then return end
+    if type(whiteElo) == "number" then
+        board:SetGameMeta("whiteElo", math.floor(whiteElo + 0.5))
+    end
+    if type(blackElo) == "number" then
+        board:SetGameMeta("blackElo", math.floor(blackElo + 0.5))
+    end
+    if myColor == COLOR.WHITE then
+        if type(whiteElo) == "number" then board:SetGameMeta("myElo", math.floor(whiteElo + 0.5)) end
+        if type(blackElo) == "number" then board:SetGameMeta("opponentElo", math.floor(blackElo + 0.5)) end
+    elseif myColor == COLOR.BLACK then
+        if type(blackElo) == "number" then board:SetGameMeta("myElo", math.floor(blackElo + 0.5)) end
+        if type(whiteElo) == "number" then board:SetGameMeta("opponentElo", math.floor(whiteElo + 0.5)) end
+    end
+end
+
+function DeltaChess:ShouldRateNetworkGame(game, board)
+    if not game then return false end
+    if game._ratingApplied then return false end
+    if board and board:GetGameMeta("_ratingApplied") then return false end
+    if board and board.OneOpponentIsEngine and board:OneOpponentIsEngine() then return false end
+    -- Explicit unranked only; otherwise rate wins, draws, flags, and resigns.
+    if game.ranked == false then return false end
+    if board and board:GetGameMeta("ranked") == false then return false end
+    local clock = game.clock
+    if clock and type(clock.hostTime) == "number" and type(clock.opponentTime) == "number" then
+        if math.abs(clock.hostTime - clock.opponentTime) > 0.001 then
+            return false -- handicap clocks stay unrated
+        end
+        if math.abs((clock.hostInc or 0) - (clock.opponentInc or 0)) > 0.001 then
+            return false
+        end
+    end
+    return true
+end
+
+-- Apply Elo for a finished network game. Result is from White ("1-0", "0-1", "1/2-1/2").
 function DeltaChess:ApplyRatedGameResult(game, result)
-    if not game or not game.ranked or game._ratingApplied then return end
+    if not game then return end
     if result ~= "1-0" and result ~= "0-1" and result ~= "1/2-1/2" then return end
+    local board = (self.NetworkBoard and self:NetworkBoard(game.id)) or DeltaChess.GetBoard(game.id)
+    if not self:ShouldRateNetworkGame(game, board) then return end
     local chess = self:Chess()
     if not chess or not chess.EloAfter then return end
 
-    local board = DeltaChess.GetBoard(game.id)
-    local bracket = (board and board:GetGameMeta("bracket")) or "rapid"
-    local myRating = self:GetRating(bracket)
+    local bracket = (board and board:GetGameMeta("bracket"))
+        or self:BracketFromClock(game.clock)
+        or "rapid"
+    local myRating = (board and board:GetGameMeta("myElo")) or self:GetRating(bracket)
     local oppElo = board and board:GetGameMeta("opponentElo")
+    if type(oppElo) ~= "number" and type(game.opponentElo) == "number" then
+        oppElo = game.opponentElo
+    end
     if type(oppElo) ~= "number" then
         local id = game.player and game.player.ChessId and game.player:ChessId()
         oppElo = id and id.elo
     end
-    if type(oppElo) ~= "number" then return end
+    if type(oppElo) ~= "number" then
+        oppElo = DEFAULT_RATING
+    end
+    if type(myRating) ~= "number" then
+        myRating = self:GetRating(bracket)
+    end
 
     local myColor = game.color
     local whiteRating = myColor == COLOR.WHITE and myRating or oppElo
@@ -196,16 +337,27 @@ function DeltaChess:ApplyRatedGameResult(game, result)
 
     local newRating = myColor == COLOR.WHITE and whiteNew or blackNew
     local delta = myColor == COLOR.WHITE and whiteDelta or blackDelta
+    local oppNew = myColor == COLOR.WHITE and blackNew or whiteNew
     game._ratingApplied = true
     if board then
         board:SetGameMeta("_ratingApplied", true)
+        board:SetGameMeta("myEloEnd", math.floor(newRating + 0.5))
+        board:SetGameMeta("opponentEloEnd", math.floor(oppNew + 0.5))
+        board:SetGameMeta("whiteEloEnd", math.floor(whiteNew + 0.5))
+        board:SetGameMeta("blackEloEnd", math.floor(blackNew + 0.5))
     end
 
     local stored = math.floor(newRating + 0.5)
     local deltaRounded = math.floor(delta + (delta >= 0 and 0.5 or -0.5))
     self:SetRating(bracket, stored)
     local sign = deltaRounded >= 0 and "+" or ""
-    self:Print(string.format("Rating (%s): %d (%s%d)", bracket, stored, sign, deltaRounded))
+    self:Print(string.format(
+        "Rating (%s): %s (%s%d)",
+        bracket,
+        self:FormatElo(stored),
+        sign,
+        deltaRounded
+    ))
 end
 
 function DeltaChess:GetPlayTimeSelection()
@@ -302,11 +454,14 @@ function DeltaChess:UpdateProfileBar()
     if not frame or not frame.profileBar then return end
     self:EnsureRatings()
     local _, preferred = self:GetLocalPlayerInfo()
-    frame.profileBar.nameText:SetText(preferred or "Player")
     local r = self.db.ratings
+    frame.profileBar.nameText:SetText(self:AppendElo(preferred or "Player", r.rapid))
     frame.profileBar.ratingsText:SetText(string.format(
-        "Bullet %d  |  Blitz %d  |  Rapid %d  |  Unlimited %d",
-        r.bullet, r.blitz, r.rapid, r.unlimited
+        "Bullet %s  |  Blitz %s  |  Rapid %s  |  Unlimited %s",
+        self:FormatElo(r.bullet),
+        self:FormatElo(r.blitz),
+        self:FormatElo(r.rapid),
+        self:FormatElo(r.unlimited)
     ))
     if frame.profileBar.bg then
         frame.profileBar.bg:SetColorTexture(0.08, 0.1, 0.14, 0.9)
@@ -917,7 +1072,6 @@ function DeltaChess:SendChallengeFromPlayTab(input)
         battleTag = self.Bnet and self.Bnet.GetBattleTagForCharacter and self.Bnet:GetBattleTagForCharacter(target)
     end
     local settings = self:BuildPlayGameSettings(target, battleTag)
-    self:ApplyEloForBracket(settings.bracket)
     self:SendChallenge(settings)
     if self.frames.mainMenu then self.frames.mainMenu:Hide() end
 end
