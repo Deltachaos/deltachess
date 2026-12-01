@@ -44,8 +44,23 @@ function DeltaChess:RestoreChessSession()
     local saved = self.db and self.db.multiplayer
     if not chess or type(saved) ~= "table" then return end
     if not chess:Deserialize(saved) then return end
-    local game = chess.game
-    if not game then return end
+    local list = {}
+    local seen = {}
+    local function add(game)
+        if not game or game.over or seen[game] then return end
+        seen[game] = true
+        list[#list + 1] = game
+    end
+    if chess.games then
+        for _, game in pairs(chess.games) do add(game) end
+    end
+    add(chess.game)
+    for i = 1, #list do
+        self:RestoreNetworkGame(list[i])
+    end
+end
+
+function DeltaChess:RestoreNetworkGame(game)
     self:BindNetworkGame(game)
     self.netGames[game.id] = game
     local board = self:NetworkBoard(game.id)
@@ -76,8 +91,11 @@ function DeltaChess:RestoreChessSession()
             self:UnlockBoard(game.id)
             self:ApplyNetworkMove(game, pending.uci, pending.times, false)
             self:SaveChessSession()
-        end, function(_, message)
+        end, function(code, message)
             self:UnlockBoard(game.id)
+            if code == "timeout" then
+                message = "Opponent did not confirm the move."
+            end
             self:Print("|cFFFF0000" .. tostring(message or "Move was not accepted.") .. "|r")
             self:SaveChessSession()
         end)
@@ -271,8 +289,16 @@ end
 function DeltaChess:WatchNetworkClocks()
     self.netGames = self.netGames or {}
     -- Re-attach the live session game if the board was archived before Flag ran.
-    if self.chess and self.chess.game and not self.chess.game.over then
-        self.netGames[self.chess.game.id] = self.netGames[self.chess.game.id] or self.chess.game
+    local chess = self.chess
+    if chess and chess.games then
+        for _, game in pairs(chess.games) do
+            if game and not game.over then
+                self.netGames[game.id] = self.netGames[game.id] or game
+            end
+        end
+    end
+    if chess and chess.game and not chess.game.over then
+        self.netGames[chess.game.id] = self.netGames[chess.game.id] or chess.game
     end
     for gameId, game in pairs(self.netGames) do
         if game.over then
@@ -703,9 +729,12 @@ function DeltaChess:SendMoveWithConfirmation(gameId, uci)
     end
     local times = self:NetworkTimes(game, board)
     self:LockBoard(gameId)
-    local function done(ok, _, message)
+    local function done(ok, code, message)
         self:UnlockBoard(gameId)
         if not ok then
+            if code == "timeout" then
+                message = "Opponent did not confirm the move."
+            end
             self:Print("|cFFFF0000" .. tostring(message or "Move was not accepted.") .. "|r")
             if DeltaChess.UI.activeFrame and DeltaChess.UI.activeFrame.gameId == gameId then
                 DeltaChess.UI:UpdateBoard(DeltaChess.UI.activeFrame)
