@@ -233,8 +233,33 @@
         </Layers>
     </Frame>
 
+    <Button name="DeltaChessLobbyRowTemplate" virtual="true">
+        <Size x="660" y="36"/>
+        <Layers>
+            <Layer level="BACKGROUND">
+                <Texture parentKey="bg" setAllPoints="true"/>
+            </Layer>
+            <Layer level="OVERLAY">
+                <FontString parentKey="info" inherits="GameFontNormal" justifyH="LEFT">
+                    <Anchors>
+                        <Anchor point="LEFT" x="8" y="0"/>
+                        <Anchor point="RIGHT" x="-80" y="0"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+        <Frames>
+            <Button name="$parentJoin" parentKey="joinBtn" inherits="UIPanelButtonTemplate" text="Join">
+                <Size x="60" y="22"/>
+                <Anchors>
+                    <Anchor point="RIGHT" x="-8" y="0"/>
+                </Anchors>
+            </Button>
+        </Frames>
+    </Button>
+
     <Button name="DeltaChessHistoryEntryTemplate" virtual="true">
-        <Size x="400" y="72"/>
+        <Size x="660" y="72"/>
         <Layers>
             <Layer level="BACKGROUND">
                 <Texture parentKey="bg" setAllPoints="true"/>

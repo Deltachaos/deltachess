@@ -1,0 +1,935 @@
+-- MainMenu.lua - Tabbed Play / Lobbies / History menu
+
+local DeltaChess = LibStub("DeltaChess-1.0")
+local DeltaChessFramework = LibStub("DeltachessFramework-1.0")
+
+local COLOR = DeltaChessFramework.Constants.COLOR
+
+local DEFAULT_RATING = 1500
+local TIME_OPTIONS = {
+    { id = "1+0", label = "1+0", minutes = 1, increment = 0, bracket = "bullet", row = 1 },
+    { id = "1+1", label = "1+1", minutes = 1, increment = 1, bracket = "bullet", row = 1 },
+    { id = "2+1", label = "2+1", minutes = 2, increment = 1, bracket = "bullet", row = 1 },
+    { id = "3+0", label = "3+0", minutes = 3, increment = 0, bracket = "blitz", row = 2 },
+    { id = "3+2", label = "3+2", minutes = 3, increment = 2, bracket = "blitz", row = 2 },
+    { id = "5+0", label = "5+0", minutes = 5, increment = 0, bracket = "blitz", row = 2 },
+    { id = "5+3", label = "5+3", minutes = 5, increment = 3, bracket = "blitz", row = 2 },
+    { id = "10+0", label = "10+0", minutes = 10, increment = 0, bracket = "rapid", row = 3 },
+    { id = "10+5", label = "10+5", minutes = 10, increment = 5, bracket = "rapid", row = 3 },
+    { id = "15+10", label = "15+10", minutes = 15, increment = 10, bracket = "rapid", row = 3 },
+    { id = "unlimited", label = "Unlimited", unlimited = true, bracket = "unlimited", row = 4 },
+    { id = "custom", label = "Custom time", custom = true, bracket = "rapid", row = 4 },
+}
+
+local function SetCheckLabel(check, text)
+    local label = check.text or check.Text
+    if label then
+        label:SetText(text)
+    end
+end
+
+local function highlightButton(btn, selected)
+    if not btn then return end
+    if selected then
+        btn:Disable()
+    else
+        btn:Enable()
+    end
+end
+
+function DeltaChess:EnsureRatings()
+    if not self.db then return end
+    self.db.ratings = self.db.ratings or {}
+    for _, key in ipairs({ "bullet", "blitz", "rapid", "unlimited" }) do
+        if type(self.db.ratings[key]) ~= "number" then
+            self.db.ratings[key] = DEFAULT_RATING
+        end
+    end
+end
+
+function DeltaChess:GetRating(bracket)
+    self:EnsureRatings()
+    return self.db.ratings[bracket or "rapid"] or DEFAULT_RATING
+end
+
+function DeltaChess:ClockBracket(minutes, increment)
+    if minutes == nil then return "unlimited" end
+    local est = minutes + (increment or 0) * 2 / 3
+    if est < 3 then return "bullet" end
+    if est < 10 then return "blitz" end
+    return "rapid"
+end
+
+function DeltaChess:ApplyEloForBracket(bracket)
+    local chess = self:Chess()
+    if not chess then return end
+    chess:Elo(self:GetRating(bracket))
+end
+
+function DeltaChess:GetPlayTimeSelection()
+    local frame = self.frames.mainMenu
+    if not frame or not frame.playState then
+        return { id = "10+5", minutes = 10, increment = 5, bracket = "rapid" }
+    end
+    local state = frame.playState
+    if state.timeId == "custom" then
+        local minutes = math.floor(frame.customArea.customTime.timeSlider:GetValue())
+        local increment = math.floor(frame.customArea.customTime.incSlider:GetValue())
+        return {
+            id = "custom",
+            minutes = minutes,
+            increment = increment,
+            bracket = self:ClockBracket(minutes, increment),
+            custom = true,
+        }
+    end
+    if state.timeId == "unlimited" then
+        return { id = "unlimited", unlimited = true, bracket = "unlimited" }
+    end
+    for i = 1, #TIME_OPTIONS do
+        if TIME_OPTIONS[i].id == state.timeId then
+            return TIME_OPTIONS[i]
+        end
+    end
+    return TIME_OPTIONS[9]
+end
+
+function DeltaChess:BuildPlayGameSettings(opponent, battleTag)
+    local frame = self.frames.mainMenu
+    local state = frame and frame.playState or {}
+    local time = self:GetPlayTimeSelection()
+    local ranked = state.ranked ~= false
+    local color = ranked and "random" or (state.color or "random")
+    local finalColor = color
+    if finalColor == "random" then
+        finalColor = math.random(2) == 1 and COLOR.WHITE or COLOR.BLACK
+    end
+    local handicapSeconds = 0
+    local handicapSide = nil
+    if not ranked and frame and frame.customArea.handicapCheck:GetChecked() then
+        handicapSeconds = math.floor(frame.customArea.handicapSecondsSlider:GetValue() or 0)
+        if state.handicapSide == "challenger" then
+            handicapSide = finalColor
+        elseif state.handicapSide == "opponent" then
+            handicapSide = (finalColor == COLOR.WHITE) and COLOR.BLACK or COLOR.WHITE
+        end
+    end
+    return {
+        opponent = opponent,
+        opponentBattleTag = battleTag,
+        challengerColor = finalColor,
+        isRandom = color == "random",
+        ranked = ranked,
+        useClock = not time.unlimited,
+        timeMinutes = time.minutes or 10,
+        incrementSeconds = time.increment or 0,
+        handicapSeconds = (handicapSeconds > 0) and handicapSeconds or nil,
+        handicapSide = handicapSide,
+        bracket = time.bracket,
+    }
+end
+
+function DeltaChess:UpdateFindMatchButton()
+    local frame = self.frames and self.frames.mainMenu
+    if not frame then return end
+    local searching = self.matchmaking and not self.matchmaking.state
+    local label = searching and "Cancel search" or "Find match"
+    if frame.customArea and frame.customArea.findMatchBtn then
+        frame.customArea.findMatchBtn:SetText(label)
+    end
+    if frame.quickArea and frame.quickArea.quickFindBtn then
+        frame.quickArea.quickFindBtn:SetText(searching and "Cancel search" or "Find match")
+    end
+end
+
+function DeltaChess:UpdateProfileBar()
+    local frame = self.frames.mainMenu
+    if not frame or not frame.profileBar then return end
+    self:EnsureRatings()
+    local _, preferred = self:GetLocalPlayerInfo()
+    frame.profileBar.nameText:SetText(preferred or "Player")
+    local r = self.db.ratings
+    frame.profileBar.ratingsText:SetText(string.format(
+        "Bullet %d  |  Blitz %d  |  Rapid %d  |  Unlimited %d",
+        r.bullet, r.blitz, r.rapid, r.unlimited
+    ))
+    if frame.profileBar.bg then
+        frame.profileBar.bg:SetColorTexture(0.08, 0.1, 0.14, 0.9)
+    end
+end
+
+function DeltaChess:SelectMainMenuTab(tab)
+    local frame = self.frames.mainMenu
+    if not frame then return end
+    frame.activeTab = tab
+    local panels = {
+        play = frame.playPanel,
+        lobbies = frame.lobbiesPanel,
+        puzzle = frame.puzzlePanel,
+        history = frame.historyPanel,
+        achievements = frame.achievementsPanel,
+        about = frame.aboutPanel,
+    }
+    for name, panel in pairs(panels) do
+        if panel then
+            if name == tab then panel:Show() else panel:Hide() end
+        end
+    end
+    highlightButton(frame.tabPlay, tab == "play")
+    highlightButton(frame.tabLobbies, tab == "lobbies")
+    highlightButton(frame.tabPuzzle, tab == "puzzle")
+    highlightButton(frame.tabHistory, tab == "history")
+    highlightButton(frame.tabAchievements, tab == "achievements")
+    highlightButton(frame.tabAbout, tab == "about")
+    if tab == "history" then
+        self:RefreshMainMenuContent()
+    elseif tab == "lobbies" then
+        self:RefreshLobbiesPanel()
+    elseif tab == "about" then
+        self:RefreshAboutPanel()
+    elseif tab == "play" then
+        self:SelectPlayMode(frame.playState and frame.playState.mode or "quick")
+    end
+end
+
+function DeltaChess:SelectPlayMode(mode)
+    local frame = self.frames.mainMenu
+    if not frame then return end
+    frame.playState = frame.playState or {}
+    frame.playState.mode = mode
+    highlightButton(frame.playPanel.modeQuick, mode == "quick")
+    highlightButton(frame.playPanel.modeCustom, mode == "custom")
+    highlightButton(frame.playPanel.modeBot, mode == "bot")
+    if frame.quickArea then
+        if mode == "quick" then frame.quickArea:Show() else frame.quickArea:Hide() end
+    end
+    if frame.customArea then
+        if mode == "custom" then frame.customArea:Show() else frame.customArea:Hide() end
+    end
+    if frame.botArea then
+        if mode == "bot" then frame.botArea:Show() else frame.botArea:Hide() end
+    end
+    if mode == "custom" then
+        self:UpdateCustomPlayVisibility()
+    elseif mode == "bot" then
+        self:EnsureBotControls()
+    end
+end
+
+function DeltaChess:SelectPlayTime(timeId)
+    local frame = self.frames.mainMenu
+    if not frame or not frame.playState then return end
+    frame.playState.timeId = timeId
+    if frame.timeButtons then
+        for id, btn in pairs(frame.timeButtons) do
+            highlightButton(btn, id == timeId)
+        end
+    end
+    if frame.customArea and frame.customArea.customTime then
+        if timeId == "custom" then
+            frame.customArea.customTime:Show()
+        else
+            frame.customArea.customTime:Hide()
+        end
+    end
+    self:UpdateCustomPlayVisibility()
+end
+
+function DeltaChess:UpdateCustomPlayVisibility()
+    local frame = self.frames.mainMenu
+    if not frame or not frame.customArea then return end
+    local custom = frame.customArea
+    local ranked = frame.playState.ranked ~= false
+    local showUnranked = not ranked
+    local showCustomTime = frame.playState.timeId == "custom"
+    local showHandicap = showUnranked and custom.handicapCheck:GetChecked()
+
+    if showCustomTime then
+        custom.customTime:Show()
+    else
+        custom.customTime:Hide()
+    end
+    custom.colorLabel:SetShown(showUnranked)
+    custom.whiteBtn:SetShown(showUnranked)
+    custom.blackBtn:SetShown(showUnranked)
+    custom.randomBtn:SetShown(showUnranked)
+    custom.handicapCheck:SetShown(showUnranked)
+    custom.handicapSideDropdown:SetShown(showHandicap)
+    custom.handicapSecondsSlider:SetShown(showHandicap)
+
+    -- Stack the controls under the time-button block so nothing overlaps.
+    local anchor = custom.timeButtons
+    local y = -12
+    if showCustomTime then
+        custom.customTime:ClearAllPoints()
+        custom.customTime:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
+        anchor = custom.customTime
+        y = -10
+    end
+
+    custom.rankedCheck:ClearAllPoints()
+    custom.rankedCheck:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
+    if showUnranked then
+        custom.handicapCheck:ClearAllPoints()
+        custom.handicapCheck:SetPoint("LEFT", custom.rankedCheck, "RIGHT", 24, 0)
+    end
+    anchor = custom.rankedCheck
+    y = -8
+
+    if showUnranked then
+        custom.colorLabel:ClearAllPoints()
+        custom.colorLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
+        custom.whiteBtn:ClearAllPoints()
+        custom.whiteBtn:SetPoint("TOPLEFT", custom.colorLabel, "BOTTOMLEFT", 0, -6)
+        custom.blackBtn:ClearAllPoints()
+        custom.blackBtn:SetPoint("LEFT", custom.whiteBtn, "RIGHT", 6, 0)
+        custom.randomBtn:ClearAllPoints()
+        custom.randomBtn:SetPoint("LEFT", custom.blackBtn, "RIGHT", 6, 0)
+        anchor = custom.whiteBtn
+        y = -12
+
+        if showHandicap then
+            custom.handicapSideDropdown:ClearAllPoints()
+            custom.handicapSideDropdown:SetPoint("LEFT", custom.randomBtn, "RIGHT", 16, 0)
+            custom.handicapSecondsSlider:ClearAllPoints()
+            custom.handicapSecondsSlider:SetPoint("TOPLEFT", custom.handicapSideDropdown, "BOTTOMLEFT", 15, -6)
+        end
+    end
+
+    custom.findMatchBtn:ClearAllPoints()
+    custom.findMatchBtn:SetPoint("BOTTOMLEFT", custom, "BOTTOMLEFT", 0, 0)
+    custom.challengeFriendBtn:ClearAllPoints()
+    custom.challengeFriendBtn:SetPoint("LEFT", custom.findMatchBtn, "RIGHT", 10, 0)
+
+    local handicapActive = showHandicap and math.floor(custom.handicapSecondsSlider:GetValue() or 0) > 0
+    if handicapActive then
+        custom.findMatchBtn:Disable()
+    else
+        custom.findMatchBtn:Enable()
+    end
+    highlightButton(custom.whiteBtn, frame.playState.color == COLOR.WHITE)
+    highlightButton(custom.blackBtn, frame.playState.color == COLOR.BLACK)
+    highlightButton(custom.randomBtn, frame.playState.color == "random")
+end
+
+function DeltaChess:BuildTimeButtons(frame)
+    if frame.timeButtons then return end
+    frame.timeButtons = {}
+    local parent = frame.customArea.timeButtons
+    local rowX = { [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+    for i = 1, #TIME_OPTIONS do
+        local opt = TIME_OPTIONS[i]
+        local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+        btn:SetSize(opt.custom and 120 or 80, 26)
+        local x = rowX[opt.row]
+        local y = -((opt.row - 1) * 50)
+        btn:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+        btn:SetText(opt.label)
+        btn:SetScript("OnClick", function()
+            DeltaChess:SelectPlayTime(opt.id)
+        end)
+        frame.timeButtons[opt.id] = btn
+        rowX[opt.row] = x + (opt.custom and 128 or 88)
+    end
+end
+
+local function botEngineDisplayName(engineId)
+    local engine = DeltaChessFramework.Engines:Get(engineId)
+    if not engine then return "Select Engine" end
+    local range = DeltaChessFramework.Engines:GetEloRange(engineId)
+    if range then
+        return engine.name .. " (" .. range[1] .. "-" .. range[2] .. ")"
+    end
+    return engine.name .. " (no ELO)"
+end
+
+local function botEngineDescription(engineId)
+    local engine = DeltaChessFramework.Engines:Get(engineId)
+    if not engine then return "" end
+    local desc = engine.description or ""
+    if engine.author then
+        desc = desc .. " (by " .. engine.author
+        if engine.portedBy then
+            desc = desc .. ", Lua port: " .. engine.portedBy
+        end
+        desc = desc .. ")"
+    elseif engine.portedBy then
+        desc = desc .. " (Lua port: " .. engine.portedBy .. ")"
+    end
+    return desc
+end
+
+function DeltaChess:UpdateBotOpeningBooks(elo)
+    local frame = self.frames.mainMenu
+    if not frame or not frame.botArea then return end
+    local bot = frame.botArea
+    local OpeningBook = DeltaChessFramework.OpeningBook
+    if not OpeningBook or not OpeningBook.IsAvailable() then
+        bot.openingBookCheck:SetChecked(false)
+        bot.openingBookCheck:Disable()
+        bot.openingBookList:SetText("Opening book library not available")
+        return
+    end
+    bot.openingBookCheck:Enable()
+    local books = OpeningBook.GetBooksForElo(elo)
+    if not books or #books == 0 then
+        bot.openingBookList:SetText("No books for this ELO")
+        return
+    end
+    local names = {}
+    for i = 1, #books do
+        names[i] = books[i].name or books[i].id
+    end
+    bot.openingBookList:SetText(table.concat(names, ", "))
+end
+
+function DeltaChess:EnsureBotControls()
+    local frame = self.frames.mainMenu
+    if not frame or not frame.botArea or frame.botReady then return end
+    local bot = frame.botArea
+    frame.botReady = true
+    frame.playState.botColor = COLOR.WHITE
+    frame.playState.botDifficulty = 1200
+    frame.playState.botEngine = DeltaChessFramework.Engines:GetEffectiveDefaultId()
+
+    bot.diffDesc:SetWidth(520)
+    bot.diffDesc:SetJustifyH("LEFT")
+    bot.diffDesc:SetWordWrap(true)
+    bot.engineDescLabel:SetWidth(520)
+    bot.engineDescLabel:SetJustifyH("LEFT")
+    bot.engineDescLabel:SetWordWrap(true)
+    bot.engineDescLabel:SetTextColor(0.7, 0.7, 0.7)
+    bot.openingBookList:SetWidth(520)
+    bot.openingBookList:SetJustifyH("LEFT")
+    bot.openingBookList:SetJustifyV("TOP")
+    bot.openingBookList:SetWordWrap(true)
+    bot.openingBookList:SetTextColor(0.6, 0.6, 0.6)
+
+    SetCheckLabel(bot.openingBookCheck, "Use opening book")
+    local OpeningBook = DeltaChessFramework.OpeningBook
+    local booksAvailable = OpeningBook and OpeningBook.IsAvailable()
+    bot.openingBookCheck:SetChecked(booksAvailable and true or false)
+    if booksAvailable then
+        bot.openingBookCheck:Enable()
+    else
+        bot.openingBookCheck:Disable()
+    end
+
+    local globalRange = DeltaChessFramework.Engines:GetGlobalEloRange()
+    local slider = bot.diffSlider
+    if globalRange then
+        slider:SetMinMaxValues(globalRange[1], globalRange[2])
+        slider:SetValue(math.max(globalRange[1], math.min(globalRange[2], 1200)))
+        slider.Low:SetText(tostring(globalRange[1]))
+        slider.High:SetText(tostring(globalRange[2]))
+        slider:Enable()
+        bot.diffValue:SetTextColor(1, 1, 1, 1)
+        bot.diffLabel:SetTextColor(1, 0.82, 0, 1)
+        bot.diffDesc:SetTextColor(0.5, 0.5, 0.5, 1)
+    else
+        slider:SetMinMaxValues(100, 2500)
+        slider:SetValue(1200)
+        slider:Disable()
+        bot.diffValue:SetText("N/A")
+        bot.diffValue:SetTextColor(0.5, 0.5, 0.5, 1)
+        bot.diffLabel:SetTextColor(0.5, 0.5, 0.5, 1)
+        bot.diffDesc:SetTextColor(0.4, 0.4, 0.4, 1)
+        frame.playState.botDifficulty = nil
+    end
+    slider:SetValueStep(100)
+    if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+    slider:SetScript("OnValueChanged", function(self, value)
+        local gRange = DeltaChessFramework.Engines:GetGlobalEloRange()
+        if not gRange then return end
+        local elo = math.floor((value + 50) / 100) * 100
+        elo = math.max(gRange[1], math.min(gRange[2], elo))
+        frame.playState.botDifficulty = elo
+        bot.diffValue:SetText(tostring(elo))
+        DeltaChess:RefreshBotEngineDropdown()
+        DeltaChess:UpdateBotOpeningBooks(elo)
+    end)
+    if frame.playState.botDifficulty then
+        bot.diffValue:SetText(tostring(frame.playState.botDifficulty))
+    end
+
+    UIDropDownMenu_SetWidth(bot.engineDropdown, 280)
+    self:RefreshBotEngineDropdown()
+    self:UpdateBotOpeningBooks(frame.playState.botDifficulty or 1200)
+
+    local function updateColor()
+        highlightButton(bot.whiteBtn, frame.playState.botColor == COLOR.WHITE)
+        highlightButton(bot.blackBtn, frame.playState.botColor == COLOR.BLACK)
+        highlightButton(bot.randomBtn, frame.playState.botColor == "random")
+    end
+    bot.whiteBtn:SetScript("OnClick", function()
+        frame.playState.botColor = COLOR.WHITE
+        updateColor()
+    end)
+    bot.blackBtn:SetScript("OnClick", function()
+        frame.playState.botColor = COLOR.BLACK
+        updateColor()
+    end)
+    bot.randomBtn:SetScript("OnClick", function()
+        frame.playState.botColor = "random"
+        updateColor()
+    end)
+    updateColor()
+
+    bot.playBotBtn:SetScript("OnClick", function()
+        local color = frame.playState.botColor
+        if color == "random" then
+            color = math.random(2) == 1 and COLOR.WHITE or COLOR.BLACK
+        end
+        frame:Hide()
+        DeltaChess:StartComputerGame(color, frame.playState.botDifficulty, frame.playState.botEngine, {
+            useClock = false,
+            useOpeningBook = bot.openingBookCheck:GetChecked() and true or false,
+        })
+    end)
+end
+
+function DeltaChess:RefreshBotEngineDropdown()
+    local frame = self.frames.mainMenu
+    if not frame or not frame.botArea then return end
+    local bot = frame.botArea
+    local elo = frame.playState.botDifficulty or 1200
+    local engines = DeltaChessFramework.Engines:GetEnginesForElo(elo) or {}
+
+    local bestEngine = nil
+    for _, eng in ipairs(engines) do
+        if eng.hasEloSupport then
+            bestEngine = eng
+            break
+        end
+    end
+    if not bestEngine and #engines > 0 then
+        bestEngine = engines[1]
+    end
+    if bestEngine then
+        frame.playState.botEngine = bestEngine.id
+    end
+
+    UIDropDownMenu_Initialize(bot.engineDropdown, function(dropdown, level)
+        local info = UIDropDownMenu_CreateInfo()
+        local filtered = DeltaChessFramework.Engines:GetEnginesForElo(frame.playState.botDifficulty or 1200)
+        for _, eng in ipairs(filtered) do
+            local engineId = eng.id
+            local displayName = botEngineDisplayName(engineId)
+            info.text = displayName
+            info.value = engineId
+            info.checked = frame.playState.botEngine == engineId
+            info.func = function()
+                frame.playState.botEngine = engineId
+                UIDropDownMenu_SetSelectedValue(dropdown, engineId)
+                UIDropDownMenu_SetText(dropdown, displayName)
+                bot.engineDescLabel:SetText(botEngineDescription(engineId))
+            end
+            UIDropDownMenu_AddButton(info, level)
+        end
+    end)
+
+    if #engines == 0 then
+        UIDropDownMenu_DisableDropDown(bot.engineDropdown)
+        UIDropDownMenu_SetText(bot.engineDropdown, "No engine available")
+        bot.engineDescLabel:SetText("")
+        bot.engineLabel:SetTextColor(0.5, 0.5, 0.5, 1)
+        bot.playBotBtn:Disable()
+        return
+    end
+
+    UIDropDownMenu_EnableDropDown(bot.engineDropdown)
+    bot.engineLabel:SetTextColor(1, 0.82, 0, 1)
+    local selected = frame.playState.botEngine
+    UIDropDownMenu_SetSelectedValue(bot.engineDropdown, selected)
+    UIDropDownMenu_SetText(bot.engineDropdown, botEngineDisplayName(selected))
+    bot.engineDescLabel:SetText(botEngineDescription(selected))
+    bot.playBotBtn:Enable()
+end
+
+function DeltaChess:CountOpenLobbies()
+    local chess = self.chess or (self.Chess and self:Chess())
+    if not chess then return 0 end
+    local list = chess:Lobbies() or {}
+    local open = 0
+    for i = 1, #list do
+        local lobby = list[i]
+        if not lobby:IsMine() then
+            local cap = lobby:Capacity()
+            local count = lobby:Count() or 0
+            if type(cap) ~= "number" or cap <= 0 or count < cap then
+                if not lobby:HasPassword() then
+                    open = open + 1
+                end
+            end
+        end
+    end
+    return open
+end
+
+function DeltaChess:RefreshLobbiesTabLabel()
+    local frame = self.frames.mainMenu
+    if not frame or not frame.tabLobbies then return end
+    frame.tabLobbies:SetText(string.format("Lobbies (%d)", self:CountOpenLobbies()))
+end
+
+function DeltaChess:RefreshLobbiesPanel()
+    local frame = self.frames.mainMenu
+    if not frame or not frame.lobbiesPanel then return end
+    self:RefreshLobbiesTabLabel()
+    local scrollChild = frame.lobbiesPanel.scrollChild or ChessMainMenuLobbiesChild
+    if frame.lobbiesPanel.lobbiesScroll and frame.lobbiesPanel.lobbiesScroll:GetScrollChild() ~= scrollChild then
+        frame.lobbiesPanel.lobbiesScroll:SetScrollChild(scrollChild)
+    end
+    for _, child in ipairs({ scrollChild:GetChildren() }) do
+        child:Hide()
+        child:SetParent(nil)
+    end
+    for _, region in ipairs({ scrollChild:GetRegions() }) do
+        region:Hide()
+        region:SetParent(nil)
+    end
+
+    local chess = self:Chess()
+    local list = chess and chess:Lobbies() or {}
+    local y = 0
+    if #list == 0 then
+        local empty = scrollChild:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        empty:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, 0)
+        empty:SetText("No open lobbies")
+        empty:SetTextColor(0.5, 0.5, 0.5)
+        scrollChild:SetHeight(40)
+        return
+    end
+    for i = 1, #list do
+        local lobby = list[i]
+        local row = CreateFrame("Button", nil, scrollChild, "DeltaChessLobbyRowTemplate")
+        row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
+        if i % 2 == 0 then
+            row.bg:SetColorTexture(0.1, 0.1, 0.1, 0.5)
+        else
+            row.bg:SetColorTexture(0.15, 0.15, 0.15, 0.5)
+        end
+        local text = (lobby.ToString and lobby:ToString()) or lobby:Title() or lobby:Id()
+        row.info:SetText(text)
+        local cap = lobby:Capacity()
+        local count = lobby:Count() or 0
+        local full = type(cap) == "number" and cap > 0 and count >= cap
+        local mine = lobby:IsMine()
+        local locked = lobby:HasPassword()
+        if mine or full or locked then
+            row.joinBtn:Hide()
+        else
+            row.joinBtn:Show()
+            row.joinBtn:SetScript("OnClick", function()
+                DeltaChess:JoinLobbyFromMenu(lobby)
+            end)
+        end
+        y = y + 40
+    end
+    scrollChild:SetHeight(math.max(y, 40))
+end
+
+function DeltaChess:JoinLobbyFromMenu(lobby)
+    local chess = self:Chess()
+    if not chess or not lobby then return end
+    chess:Join(lobby, {
+        onGame = function()
+            if self.frames.mainMenu then self.frames.mainMenu:Hide() end
+        end,
+        onFail = function(_, message)
+            self:Print("|cFFFF0000" .. tostring(message or "Could not join the lobby.") .. "|r")
+        end,
+    })
+end
+
+function DeltaChess:RefreshAboutPanel()
+    local frame = self.frames.mainMenu
+    if not frame or not frame.aboutPanel or frame.aboutReady then return end
+    frame.aboutReady = true
+    local about = frame.aboutPanel
+    local PATREON_URL = "https://patreon.com/c/blingtronapp"
+    local GITHUB_URL = "https://github.com/Deltachaos/deltachess"
+    about.thankYou:SetWidth(660)
+    about.desc:SetWidth(660)
+    about.blingtron:SetWidth(660)
+    about.enginesCredits:SetWidth(660)
+    about.artworkLabel:SetWidth(660)
+    about.licenseLabel:SetWidth(660)
+    about.patreonEdit:SetText(PATREON_URL)
+    about.patreonEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    about.patreonEdit:SetScript("OnEditFocusLost", function(self) self:SetText(PATREON_URL) end)
+    about.patreonEdit:SetScript("OnChar", function(self) self:SetText(PATREON_URL) end)
+    about.githubEdit:SetText(GITHUB_URL)
+    about.githubEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    about.githubEdit:SetScript("OnEditFocusLost", function(self) self:SetText(GITHUB_URL) end)
+    about.githubEdit:SetScript("OnChar", function(self) self:SetText(GITHUB_URL) end)
+    local creditLines = {}
+    for _, engine in pairs(DeltaChessFramework.Engines.Registry or {}) do
+        local line = engine.name or engine.id
+        if engine.author then line = line .. " by " .. engine.author end
+        if engine.portedBy then line = line .. " (Lua port: " .. engine.portedBy .. ")" end
+        if engine.license then line = line .. " - " .. engine.license end
+        if engine.url then line = line .. "\n    " .. engine.url end
+        table.insert(creditLines, line)
+    end
+    table.sort(creditLines)
+    about.enginesCredits:SetText(table.concat(creditLines, "\n"))
+end
+
+function DeltaChess:ShowChallengeFriendDialog()
+    if self.frames.challengeFriend and self.frames.challengeFriend:IsShown() then
+        self.frames.challengeFriend:Hide()
+        return
+    end
+    if not self.frames.challengeFriend then
+        local frame = ChessChallengeFriendDialog
+        frame:SetFrameStrata("DIALOG")
+        frame:SetFrameLevel(200)
+        self:MakeDraggable(frame)
+        frame.TitleText:SetText("Challenge Friend")
+        local scrollChild = frame.playerScroll.scrollChild or ChessChallengeFriendScrollChild
+        if frame.playerScroll:GetScrollChild() ~= scrollChild then
+            frame.playerScroll:SetScrollChild(scrollChild)
+        end
+        frame.scrollChild = scrollChild
+        frame.cancelBtn:SetScript("OnClick", function() frame:Hide() end)
+        frame.sendBtn:SetScript("OnClick", function()
+            local input = frame.nameInput:GetText()
+            if not input or input == "" then
+                DeltaChess:Print("Please enter a player name!")
+                return
+            end
+            DeltaChess:SendChallengeFromPlayTab(input)
+            frame:Hide()
+        end)
+        self.frames.challengeFriend = frame
+    end
+    local frame = self.frames.challengeFriend
+    frame.nameInput:SetText("")
+    frame.statusText:SetText("Looking for players...")
+    for _, child in ipairs({ frame.scrollChild:GetChildren() }) do
+        child:Hide()
+        child:SetParent(nil)
+    end
+    frame:Show()
+    self:DiscoverPlayers("all", function(list)
+        if not frame:IsShown() then return end
+        frame.statusText:SetText(string.format("%d player(s) online", #list))
+        local y = 0
+        for i = 1, #list do
+            local entry = list[i]
+            local row = CreateFrame("Button", nil, frame.scrollChild, "DeltaChessPlayerRowTemplate")
+            row:SetPoint("TOPLEFT", frame.scrollChild, "TOPLEFT", 0, -y)
+            row:SetWidth(300)
+            row.label:SetText(entry.fullName)
+            row:SetScript("OnClick", function()
+                DeltaChess:SendChallengeFromPlayTab(entry.fullName)
+                frame:Hide()
+            end)
+            y = y + 26
+        end
+        frame.scrollChild:SetHeight(math.max(y, 40))
+    end)
+end
+
+function DeltaChess:SendChallengeFromPlayTab(input)
+    local target = input
+    local battleTag = nil
+    if input:find("#") then
+        battleTag = input
+    else
+        target = self:NormalizePlayerName(input)
+        local myCharName, myName = self:GetLocalPlayerInfo()
+        if self:IsSamePlayer(target, myCharName) or self:IsSamePlayer(target, myName) then
+            self:Print("You cannot challenge yourself!")
+            return
+        end
+        battleTag = self.Bnet and self.Bnet.GetBattleTagForCharacter and self.Bnet:GetBattleTagForCharacter(target)
+    end
+    local settings = self:BuildPlayGameSettings(target, battleTag)
+    self:ApplyEloForBracket(settings.bracket)
+    self:SendChallenge(settings)
+    if self.frames.mainMenu then self.frames.mainMenu:Hide() end
+end
+
+function DeltaChess:WireMainMenu()
+    local frame = ChessMainMenu
+    frame:SetFrameStrata("DIALOG")
+    frame:SetFrameLevel(100)
+    self:MakeDraggable(frame)
+    frame.TitleText:SetText("DeltaChess")
+    frame.blingtronBg:SetColorTexture(0.1, 0.15, 0.2, 0.8)
+    frame.blingtronText:SetWidth(680)
+
+    frame.playState = {
+        mode = "quick",
+        timeId = "10+5",
+        ranked = true,
+        color = "random",
+        handicapSide = "challenger",
+    }
+    frame.quickArea = frame.playPanel.quickArea
+    frame.customArea = frame.playPanel.customArea
+    frame.botArea = frame.playPanel.botArea
+
+    self:BuildTimeButtons(frame)
+
+    local historyScroll = frame.historyPanel.historyScroll
+    local scrollChild = historyScroll.scrollChild or ChessMainMenuScrollChild
+    if historyScroll:GetScrollChild() ~= scrollChild then
+        historyScroll:SetScrollChild(scrollChild)
+    end
+    frame.scrollChild = scrollChild
+    frame.historyScroll = historyScroll
+
+    local lobbiesScroll = frame.lobbiesPanel.lobbiesScroll
+    local lobbyChild = lobbiesScroll.scrollChild or ChessMainMenuLobbiesChild
+    if lobbiesScroll:GetScrollChild() ~= lobbyChild then
+        lobbiesScroll:SetScrollChild(lobbyChild)
+    end
+    frame.lobbiesPanel.scrollChild = lobbyChild
+
+    frame.dndCheck = frame.profileBar.dndCheck
+    SetCheckLabel(frame.dndCheck, "DND")
+    frame.dndCheck:SetChecked(self.db.settings.dnd)
+    frame.dndCheck:SetScript("OnClick", function(self)
+        DeltaChess.db.settings.dnd = self:GetChecked()
+        if DeltaChess.Minimap and DeltaChess.Minimap.UpdateDNDHighlight then
+            DeltaChess.Minimap:UpdateDNDHighlight()
+        end
+    end)
+    frame.dndCheck:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("Do Not Disturb")
+        GameTooltip:AddLine("When enabled, incoming challenge popups are blocked.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    frame.dndCheck:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+
+    frame.tabPlay:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("play") end)
+    frame.tabLobbies:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("lobbies") end)
+    frame.tabPuzzle:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("puzzle") end)
+    frame.tabHistory:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("history") end)
+    frame.tabAchievements:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("achievements") end)
+    frame.tabAbout:SetScript("OnClick", function() DeltaChess:SelectMainMenuTab("about") end)
+
+    frame.playPanel.modeQuick:SetScript("OnClick", function() DeltaChess:SelectPlayMode("quick") end)
+    frame.playPanel.modeCustom:SetScript("OnClick", function() DeltaChess:SelectPlayMode("custom") end)
+    frame.playPanel.modeBot:SetScript("OnClick", function() DeltaChess:SelectPlayMode("bot") end)
+
+    frame.quickArea.quickFindBtn:SetScript("OnClick", function()
+        DeltaChess:FindMatch({ quick = true })
+    end)
+
+    local custom = frame.customArea
+    SetCheckLabel(custom.rankedCheck, "Ranked")
+    custom.rankedCheck:SetChecked(true)
+    custom.rankedCheck:SetScript("OnClick", function(self)
+        frame.playState.ranked = self:GetChecked() and true or false
+        DeltaChess:UpdateCustomPlayVisibility()
+    end)
+    custom.whiteBtn:SetScript("OnClick", function()
+        frame.playState.color = COLOR.WHITE
+        DeltaChess:UpdateCustomPlayVisibility()
+    end)
+    custom.blackBtn:SetScript("OnClick", function()
+        frame.playState.color = COLOR.BLACK
+        DeltaChess:UpdateCustomPlayVisibility()
+    end)
+    custom.randomBtn:SetScript("OnClick", function()
+        frame.playState.color = "random"
+        DeltaChess:UpdateCustomPlayVisibility()
+    end)
+
+    SetCheckLabel(custom.handicapCheck, "Time handicap")
+    custom.handicapCheck:SetScript("OnClick", function()
+        DeltaChess:UpdateCustomPlayVisibility()
+    end)
+    UIDropDownMenu_SetWidth(custom.handicapSideDropdown, 160)
+    UIDropDownMenu_Initialize(custom.handicapSideDropdown, function(dropdown, level)
+        local choices = {
+            { text = "Challenger", value = "challenger" },
+            { text = "Opponent", value = "opponent" },
+        }
+        for i = 1, #choices do
+            local info = UIDropDownMenu_CreateInfo()
+            info.text = choices[i].text
+            info.value = choices[i].value
+            info.checked = frame.playState.handicapSide == choices[i].value
+            info.func = function()
+                frame.playState.handicapSide = choices[i].value
+                UIDropDownMenu_SetText(dropdown, choices[i].text)
+            end
+            UIDropDownMenu_AddButton(info, level)
+        end
+    end)
+    UIDropDownMenu_SetText(custom.handicapSideDropdown, "Challenger")
+    custom.handicapSecondsSlider:SetMinMaxValues(0, 300)
+    custom.handicapSecondsSlider:SetValue(0)
+    custom.handicapSecondsSlider:SetValueStep(5)
+    if custom.handicapSecondsSlider.SetObeyStepOnDrag then
+        custom.handicapSecondsSlider:SetObeyStepOnDrag(true)
+    end
+    custom.handicapSecondsSlider:SetScript("OnValueChanged", function()
+        DeltaChess:UpdateCustomPlayVisibility()
+    end)
+
+    local customTime = custom.customTime
+    customTime.timeSlider:SetMinMaxValues(1, 60)
+    customTime.timeSlider:SetValue(10)
+    customTime.timeSlider:SetValueStep(1)
+    if customTime.timeSlider.SetObeyStepOnDrag then customTime.timeSlider:SetObeyStepOnDrag(true) end
+    customTime.timeSlider.Low:SetText("1")
+    customTime.timeSlider.High:SetText("60")
+    customTime.timeSlider:SetScript("OnValueChanged", function(self, value)
+        customTime.timeValue:SetText(tostring(math.floor(value)))
+    end)
+    customTime.incSlider:SetMinMaxValues(0, 60)
+    customTime.incSlider:SetValue(0)
+    customTime.incSlider:SetValueStep(1)
+    if customTime.incSlider.SetObeyStepOnDrag then customTime.incSlider:SetObeyStepOnDrag(true) end
+    customTime.incSlider.Low:SetText("0")
+    customTime.incSlider.High:SetText("60")
+    customTime.incSlider:SetScript("OnValueChanged", function(self, value)
+        customTime.incValue:SetText(tostring(math.floor(value)))
+    end)
+
+    custom.findMatchBtn:SetScript("OnClick", function()
+        DeltaChess:FindMatch({ quick = false })
+    end)
+    custom.challengeFriendBtn:SetScript("OnClick", function()
+        DeltaChess:ShowChallengeFriendDialog()
+    end)
+
+    self:SelectPlayTime("10+5")
+    self.frames.mainMenu = frame
+
+    local chess = self:Chess()
+    if chess and chess.session and chess.session.OnLobbies then
+        chess.session:OnLobbies(function()
+            DeltaChess:RefreshLobbiesTabLabel()
+            if DeltaChess.frames.mainMenu and DeltaChess.frames.mainMenu.activeTab == "lobbies" then
+                DeltaChess:RefreshLobbiesPanel()
+            end
+        end)
+    end
+end
+
+function DeltaChess:ShowMainMenu()
+    if self.frames.mainMenu and self.frames.mainMenu:IsShown() then
+        self.frames.mainMenu:Hide()
+        return
+    end
+    if not self.frames.mainMenu then
+        self:WireMainMenu()
+    end
+    self:EnsureRatings()
+    self:UpdateProfileBar()
+    self.frames.mainMenu.dndCheck:SetChecked(self.db.settings.dnd)
+    self:RefreshLobbiesTabLabel()
+    self:UpdateFindMatchButton()
+    self:SelectMainMenuTab(self.frames.mainMenu.activeTab or "play")
+    self.frames.mainMenu:Show()
+end

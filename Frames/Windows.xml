@@ -5,7 +5,7 @@
     -->
 
     <Frame name="ChessMainMenu" parent="UIParent" inherits="BasicFrameTemplateWithInset" frameStrata="DIALOG" frameLevel="100" hidden="true" movable="true" enableMouse="true">
-        <Size x="460" y="560"/>
+        <Size x="720" y="640"/>
         <Anchors>
             <Anchor point="CENTER"/>
         </Anchors>
@@ -20,11 +20,6 @@
                 </Texture>
             </Layer>
             <Layer level="OVERLAY">
-                <FontString name="$parentHistoryTitle" parentKey="historyTitle" inherits="GameFontNormalLarge" text="Game History">
-                    <Anchors>
-                        <Anchor point="TOPLEFT" x="15" y="-35"/>
-                    </Anchors>
-                </FontString>
                 <FontString parentKey="blingtronText" inherits="GameFontNormalSmall" justifyH="CENTER" text="|cFF00BFFFSponsored by: |r|cFFFFFFFFhttps://blingtron.app|r - Discord bot for weekly vault &amp; raid reminders">
                     <Anchors>
                         <Anchor point="CENTER" relativeTo="$parentBlingtronBg" relativePoint="CENTER"/>
@@ -33,44 +28,552 @@
             </Layer>
         </Layers>
         <Frames>
-            <Button name="$parentSupportButton" parentKey="supportBtn" inherits="UIPanelButtonTemplate" text="Support &amp; License">
-                <Size x="120" y="22"/>
+            <Frame name="$parentProfile" parentKey="profileBar">
+                <Size y="42"/>
                 <Anchors>
-                    <Anchor point="TOPRIGHT" x="-15" y="-32"/>
+                    <Anchor point="TOPLEFT" x="12" y="-30"/>
+                    <Anchor point="TOPRIGHT" x="-12" y="-30"/>
+                </Anchors>
+                <Layers>
+                    <Layer level="BACKGROUND">
+                        <Texture parentKey="bg" setAllPoints="true"/>
+                    </Layer>
+                    <Layer level="OVERLAY">
+                        <FontString parentKey="nameText" inherits="GameFontNormalLarge" justifyH="LEFT">
+                            <Anchors>
+                                <Anchor point="LEFT" x="10" y="6"/>
+                                <Anchor point="RIGHT" x="-120" y="6"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString parentKey="ratingsText" inherits="GameFontNormalSmall" justifyH="LEFT">
+                            <Anchors>
+                                <Anchor point="LEFT" x="10" y="-10"/>
+                                <Anchor point="RIGHT" x="-120" y="-10"/>
+                            </Anchors>
+                        </FontString>
+                    </Layer>
+                </Layers>
+                <Frames>
+                    <CheckButton name="$parentDndCheck" parentKey="dndCheck" inherits="UICheckButtonTemplate">
+                        <Anchors>
+                            <Anchor point="RIGHT" x="-8" y="0"/>
+                        </Anchors>
+                    </CheckButton>
+                </Frames>
+            </Frame>
+
+            <Button name="$parentTabPlay" parentKey="tabPlay" inherits="UIPanelButtonTemplate" text="Play">
+                <Size x="100" y="24"/>
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeTo="$parentProfile" relativePoint="BOTTOMLEFT" x="0" y="-8"/>
                 </Anchors>
             </Button>
-            <ScrollFrame name="$parentScroll" parentKey="historyScroll" inherits="UIPanelScrollFrameTemplate">
+            <Button name="$parentTabLobbies" parentKey="tabLobbies" inherits="UIPanelButtonTemplate" text="Lobbies (0)">
+                <Size x="110" y="24"/>
                 <Anchors>
-                    <Anchor point="TOPLEFT" relativeTo="$parentHistoryTitle" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
-                    <Anchor point="BOTTOMRIGHT" x="-40" y="142"/>
+                    <Anchor point="LEFT" relativeTo="$parentTabPlay" relativePoint="RIGHT" x="4" y="0"/>
+                </Anchors>
+            </Button>
+            <Button name="$parentTabPuzzle" parentKey="tabPuzzle" inherits="UIPanelButtonTemplate" text="Puzzle">
+                <Size x="90" y="24"/>
+                <Anchors>
+                    <Anchor point="LEFT" relativeTo="$parentTabLobbies" relativePoint="RIGHT" x="4" y="0"/>
+                </Anchors>
+            </Button>
+            <Button name="$parentTabHistory" parentKey="tabHistory" inherits="UIPanelButtonTemplate" text="History">
+                <Size x="90" y="24"/>
+                <Anchors>
+                    <Anchor point="LEFT" relativeTo="$parentTabPuzzle" relativePoint="RIGHT" x="4" y="0"/>
+                </Anchors>
+            </Button>
+            <Button name="$parentTabAchievements" parentKey="tabAchievements" inherits="UIPanelButtonTemplate" text="Achievements">
+                <Size x="110" y="24"/>
+                <Anchors>
+                    <Anchor point="LEFT" relativeTo="$parentTabHistory" relativePoint="RIGHT" x="4" y="0"/>
+                </Anchors>
+            </Button>
+            <Button name="$parentTabAbout" parentKey="tabAbout" inherits="UIPanelButtonTemplate" text="About">
+                <Size x="80" y="24"/>
+                <Anchors>
+                    <Anchor point="LEFT" relativeTo="$parentTabAchievements" relativePoint="RIGHT" x="4" y="0"/>
+                </Anchors>
+            </Button>
+
+            <Frame name="$parentPlayPanel" parentKey="playPanel">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
+                    <Anchor point="BOTTOMRIGHT" x="-20" y="120"/>
+                </Anchors>
+                <Frames>
+                    <Button name="$parentModeQuick" parentKey="modeQuick" inherits="UIPanelButtonTemplate" text="Quick">
+                        <Size x="140" y="28"/>
+                        <Anchors>
+                            <Anchor point="TOPLEFT" x="0" y="0"/>
+                        </Anchors>
+                    </Button>
+                    <Button name="$parentModeCustom" parentKey="modeCustom" inherits="UIPanelButtonTemplate" text="Custom">
+                        <Size x="140" y="28"/>
+                        <Anchors>
+                            <Anchor point="LEFT" relativeTo="$parentModeQuick" relativePoint="RIGHT" x="8" y="0"/>
+                        </Anchors>
+                    </Button>
+                    <Button name="$parentModeBot" parentKey="modeBot" inherits="UIPanelButtonTemplate" text="Play Bot">
+                        <Size x="140" y="28"/>
+                        <Anchors>
+                            <Anchor point="LEFT" relativeTo="$parentModeCustom" relativePoint="RIGHT" x="8" y="0"/>
+                        </Anchors>
+                    </Button>
+
+                    <Frame name="$parentQuickArea" parentKey="quickArea" hidden="true">
+                        <Anchors>
+                            <Anchor point="TOPLEFT" relativeTo="$parentModeQuick" relativePoint="BOTTOMLEFT" x="0" y="-16"/>
+                            <Anchor point="BOTTOMRIGHT"/>
+                        </Anchors>
+                        <Layers>
+                            <Layer level="OVERLAY">
+                                <FontString parentKey="desc" inherits="GameFontHighlight" justifyH="LEFT" text="Join any open lobby, or create a ranked Rapid 10+5 game.">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="0"/>
+                                        <Anchor point="TOPRIGHT" x="0" y="0"/>
+                                    </Anchors>
+                                </FontString>
+                            </Layer>
+                        </Layers>
+                        <Frames>
+                            <Button name="$parentQuickFind" parentKey="quickFindBtn" inherits="UIPanelButtonTemplate" text="Find match">
+                                <Size x="280" y="32"/>
+                                <Anchors>
+                                    <Anchor point="BOTTOMLEFT" x="0" y="0"/>
+                                </Anchors>
+                            </Button>
+                        </Frames>
+                    </Frame>
+
+                    <Frame name="$parentCustomArea" parentKey="customArea" hidden="true">
+                        <Anchors>
+                            <Anchor point="TOPLEFT" relativeTo="$parentModeQuick" relativePoint="BOTTOMLEFT" x="0" y="-16"/>
+                            <Anchor point="BOTTOMRIGHT"/>
+                        </Anchors>
+                        <Layers>
+                            <Layer level="OVERLAY">
+                                <FontString parentKey="bulletLabel" inherits="GameFontNormal" text="Bullet" justifyH="LEFT">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="0"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString parentKey="blitzLabel" inherits="GameFontNormal" text="Blitz" justifyH="LEFT">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="-50"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString parentKey="rapidLabel" inherits="GameFontNormal" text="Rapid" justifyH="LEFT">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="-100"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString parentKey="otherLabel" inherits="GameFontNormal" text="Other" justifyH="LEFT">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="-150"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString parentKey="colorLabel" inherits="GameFontNormal" text="Your Color:" hidden="true">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="-250"/>
+                                    </Anchors>
+                                </FontString>
+                            </Layer>
+                        </Layers>
+                        <Frames>
+                            <Frame name="$parentTimeButtons" parentKey="timeButtons">
+                                <Size x="680" y="180"/>
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" x="0" y="-18"/>
+                                </Anchors>
+                            </Frame>
+                            <Frame name="$parentCustomTime" parentKey="customTime" hidden="true">
+                                <Size x="680" y="70"/>
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" relativeTo="$parentTimeButtons" relativePoint="BOTTOMLEFT" x="0" y="-8"/>
+                                </Anchors>
+                                <Layers>
+                                    <Layer level="OVERLAY">
+                                        <FontString name="$parentTimeLabel" parentKey="timeLabel" inherits="GameFontNormal" text="Minutes:">
+                                            <Anchors>
+                                                <Anchor point="TOPLEFT" x="0" y="0"/>
+                                            </Anchors>
+                                        </FontString>
+                                        <FontString name="$parentTimeValue" parentKey="timeValue" inherits="GameFontHighlight" text="10">
+                                            <Anchors>
+                                                <Anchor point="LEFT" relativeTo="$parentTimeLabel" relativePoint="RIGHT" x="8" y="0"/>
+                                            </Anchors>
+                                        </FontString>
+                                        <FontString name="$parentIncLabel" parentKey="incLabel" inherits="GameFontNormal" text="Increment:">
+                                            <Anchors>
+                                                <Anchor point="TOPLEFT" x="220" y="0"/>
+                                            </Anchors>
+                                        </FontString>
+                                        <FontString name="$parentIncValue" parentKey="incValue" inherits="GameFontHighlight" text="0">
+                                            <Anchors>
+                                                <Anchor point="LEFT" relativeTo="$parentIncLabel" relativePoint="RIGHT" x="8" y="0"/>
+                                            </Anchors>
+                                        </FontString>
+                                    </Layer>
+                                </Layers>
+                                <Frames>
+                                    <Slider name="$parentTimeSlider" parentKey="timeSlider" inherits="OptionsSliderTemplate">
+                                        <Size x="180" y="17"/>
+                                        <Anchors>
+                                            <Anchor point="TOPLEFT" x="0" y="-22"/>
+                                        </Anchors>
+                                    </Slider>
+                                    <Slider name="$parentIncSlider" parentKey="incSlider" inherits="OptionsSliderTemplate">
+                                        <Size x="180" y="17"/>
+                                        <Anchors>
+                                            <Anchor point="TOPLEFT" x="220" y="-22"/>
+                                        </Anchors>
+                                    </Slider>
+                                </Frames>
+                            </Frame>
+                            <CheckButton name="$parentRankedCheck" parentKey="rankedCheck" inherits="UICheckButtonTemplate">
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" relativeTo="$parentTimeButtons" relativePoint="BOTTOMLEFT" x="0" y="-12"/>
+                                </Anchors>
+                            </CheckButton>
+                            <Button name="$parentWhite" parentKey="whiteBtn" inherits="UIPanelButtonTemplate" text="White" hidden="true">
+                                <Size x="90" y="24"/>
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" relativeTo="$parentRankedCheck" relativePoint="BOTTOMLEFT" x="0" y="-28"/>
+                                </Anchors>
+                            </Button>
+                            <Button name="$parentBlack" parentKey="blackBtn" inherits="UIPanelButtonTemplate" text="Black" hidden="true">
+                                <Size x="90" y="24"/>
+                                <Anchors>
+                                    <Anchor point="LEFT" relativeTo="$parentWhite" relativePoint="RIGHT" x="6" y="0"/>
+                                </Anchors>
+                            </Button>
+                            <Button name="$parentRandom" parentKey="randomBtn" inherits="UIPanelButtonTemplate" text="Random" hidden="true">
+                                <Size x="90" y="24"/>
+                                <Anchors>
+                                    <Anchor point="LEFT" relativeTo="$parentBlack" relativePoint="RIGHT" x="6" y="0"/>
+                                </Anchors>
+                            </Button>
+                            <CheckButton name="$parentHandicapCheck" parentKey="handicapCheck" inherits="UICheckButtonTemplate" hidden="true">
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" relativeTo="$parentWhite" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
+                                </Anchors>
+                            </CheckButton>
+                            <Frame name="$parentHandicapDropdown" parentKey="handicapSideDropdown" inherits="UIDropDownMenuTemplate" hidden="true">
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" relativeTo="$parentHandicapCheck" relativePoint="BOTTOMLEFT" x="-15" y="-6"/>
+                                </Anchors>
+                            </Frame>
+                            <Slider name="$parentHandicapSlider" parentKey="handicapSecondsSlider" inherits="OptionsSliderTemplate" hidden="true">
+                                <Size x="280" y="17"/>
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" relativeTo="$parentHandicapDropdown" relativePoint="BOTTOMLEFT" x="15" y="-8"/>
+                                </Anchors>
+                            </Slider>
+                            <Button name="$parentFindMatch" parentKey="findMatchBtn" inherits="UIPanelButtonTemplate" text="Find match">
+                                <Size x="220" y="32"/>
+                                <Anchors>
+                                    <Anchor point="BOTTOMLEFT" x="0" y="0"/>
+                                </Anchors>
+                            </Button>
+                            <Button name="$parentChallengeFriend" parentKey="challengeFriendBtn" inherits="UIPanelButtonTemplate" text="Challenge Friend">
+                                <Size x="220" y="32"/>
+                                <Anchors>
+                                    <Anchor point="LEFT" relativeTo="$parentFindMatch" relativePoint="RIGHT" x="10" y="0"/>
+                                </Anchors>
+                            </Button>
+                        </Frames>
+                    </Frame>
+
+                    <Frame name="$parentBotArea" parentKey="botArea" hidden="true">
+                        <Anchors>
+                            <Anchor point="TOPLEFT" relativeTo="$parentModeQuick" relativePoint="BOTTOMLEFT" x="0" y="-16"/>
+                            <Anchor point="BOTTOMRIGHT"/>
+                        </Anchors>
+                        <Layers>
+                            <Layer level="OVERLAY">
+                                <FontString name="$parentDiffLabel" parentKey="diffLabel" inherits="GameFontNormal" text="AI Strength (ELO):">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="0"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString name="$parentDiffValue" parentKey="diffValue" inherits="GameFontHighlight" text="1200">
+                                    <Anchors>
+                                        <Anchor point="LEFT" relativeTo="$parentDiffLabel" relativePoint="RIGHT" x="8" y="0"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString name="$parentDiffDesc" parentKey="diffDesc" inherits="GameFontNormalSmall" justifyH="LEFT" text="|cFF888888100-400: Beginner | 400-1000: Club | 1000-1600: Advanced | 1600+: Expert|r">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="-55"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString name="$parentEngineLabel" parentKey="engineLabel" inherits="GameFontNormal" text="Engine:">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="-80"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString name="$parentEngineDesc" parentKey="engineDescLabel" inherits="GameFontNormalSmall" justifyH="LEFT">
+                                    <Color r="0.7" g="0.7" b="0.7"/>
+                                    <Size x="500" y="40"/>
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="4" y="-135"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString name="$parentOpeningBookList" parentKey="openingBookList" inherits="GameFontNormalSmall" justifyH="LEFT" justifyV="TOP">
+                                    <Color r="0.6" g="0.6" b="0.6"/>
+                                    <Size x="500" y="40"/>
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="24" y="-220"/>
+                                    </Anchors>
+                                </FontString>
+                                <FontString name="$parentColorLabel" parentKey="colorLabel" inherits="GameFontNormal" text="Your Color:">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="0" y="-270"/>
+                                    </Anchors>
+                                </FontString>
+                            </Layer>
+                        </Layers>
+                        <Frames>
+                            <Slider name="$parentDiffSlider" parentKey="diffSlider" inherits="OptionsSliderTemplate">
+                                <Size x="320" y="17"/>
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" x="0" y="-28"/>
+                                </Anchors>
+                            </Slider>
+                            <Frame name="$parentEngineDropdown" parentKey="engineDropdown" inherits="UIDropDownMenuTemplate">
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" x="-15" y="-105"/>
+                                </Anchors>
+                            </Frame>
+                            <CheckButton name="$parentOpeningBookCheck" parentKey="openingBookCheck" inherits="UICheckButtonTemplate">
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" x="0" y="-185"/>
+                                </Anchors>
+                            </CheckButton>
+                            <Button name="$parentWhite" parentKey="whiteBtn" inherits="UIPanelButtonTemplate" text="White">
+                                <Size x="90" y="24"/>
+                                <Anchors>
+                                    <Anchor point="TOPLEFT" x="0" y="-295"/>
+                                </Anchors>
+                            </Button>
+                            <Button name="$parentBlack" parentKey="blackBtn" inherits="UIPanelButtonTemplate" text="Black">
+                                <Size x="90" y="24"/>
+                                <Anchors>
+                                    <Anchor point="LEFT" relativeTo="$parentWhite" relativePoint="RIGHT" x="6" y="0"/>
+                                </Anchors>
+                            </Button>
+                            <Button name="$parentRandom" parentKey="randomBtn" inherits="UIPanelButtonTemplate" text="Random">
+                                <Size x="90" y="24"/>
+                                <Anchors>
+                                    <Anchor point="LEFT" relativeTo="$parentBlack" relativePoint="RIGHT" x="6" y="0"/>
+                                </Anchors>
+                            </Button>
+                            <Button name="$parentPlayBot" parentKey="playBotBtn" inherits="UIPanelButtonTemplate" text="Play">
+                                <Size x="220" y="32"/>
+                                <Anchors>
+                                    <Anchor point="BOTTOMLEFT" x="0" y="0"/>
+                                </Anchors>
+                            </Button>
+                        </Frames>
+                    </Frame>
+                </Frames>
+            </Frame>
+
+            <Frame name="$parentLobbiesPanel" parentKey="lobbiesPanel" hidden="true">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
+                    <Anchor point="BOTTOMRIGHT" x="-40" y="120"/>
+                </Anchors>
+                <Frames>
+                    <ScrollFrame name="$parentScroll" parentKey="lobbiesScroll" inherits="UIPanelScrollFrameTemplate">
+                        <Anchors>
+                            <Anchor point="TOPLEFT"/>
+                            <Anchor point="BOTTOMRIGHT"/>
+                        </Anchors>
+                        <ScrollChild>
+                            <Frame name="ChessMainMenuLobbiesChild" parentKey="scrollChild">
+                                <Size x="660" y="1"/>
+                            </Frame>
+                        </ScrollChild>
+                    </ScrollFrame>
+                </Frames>
+            </Frame>
+
+            <Frame name="$parentPuzzlePanel" parentKey="puzzlePanel" hidden="true">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
+                    <Anchor point="BOTTOMRIGHT" x="-20" y="120"/>
+                </Anchors>
+                <Layers>
+                    <Layer level="OVERLAY">
+                        <FontString parentKey="placeholder" inherits="GameFontHighlightLarge" text="Coming soon" justifyH="CENTER">
+                            <Anchors>
+                                <Anchor point="CENTER"/>
+                            </Anchors>
+                        </FontString>
+                    </Layer>
+                </Layers>
+            </Frame>
+
+            <Frame name="$parentHistoryPanel" parentKey="historyPanel" hidden="true">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
+                    <Anchor point="BOTTOMRIGHT" x="-40" y="120"/>
+                </Anchors>
+                <Frames>
+                    <ScrollFrame name="$parentScroll" parentKey="historyScroll" inherits="UIPanelScrollFrameTemplate">
+                        <Anchors>
+                            <Anchor point="TOPLEFT"/>
+                            <Anchor point="BOTTOMRIGHT"/>
+                        </Anchors>
+                        <ScrollChild>
+                            <Frame name="ChessMainMenuScrollChild" parentKey="scrollChild">
+                                <Size x="660" y="1"/>
+                            </Frame>
+                        </ScrollChild>
+                    </ScrollFrame>
+                </Frames>
+            </Frame>
+
+            <Frame name="$parentAchievementsPanel" parentKey="achievementsPanel" hidden="true">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
+                    <Anchor point="BOTTOMRIGHT" x="-20" y="120"/>
+                </Anchors>
+                <Layers>
+                    <Layer level="OVERLAY">
+                        <FontString parentKey="placeholder" inherits="GameFontHighlightLarge" text="Coming soon" justifyH="CENTER">
+                            <Anchors>
+                                <Anchor point="CENTER"/>
+                            </Anchors>
+                        </FontString>
+                    </Layer>
+                </Layers>
+            </Frame>
+
+            <Frame name="$parentAboutPanel" parentKey="aboutPanel" hidden="true">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
+                    <Anchor point="BOTTOMRIGHT" x="-20" y="120"/>
+                </Anchors>
+                <Layers>
+                    <Layer level="OVERLAY">
+                        <FontString name="$parentThankYou" parentKey="thankYou" inherits="GameFontNormal" justifyH="LEFT" text="Thank you for playing DeltaChess! Your support is greatly appreciated.">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="0" y="0"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString name="$parentDesc" parentKey="desc" inherits="GameFontNormal" justifyH="LEFT" text="Support me on Patreon or check out my other wow project:">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" relativeTo="$parentThankYou" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString name="$parentBlingtron" parentKey="blingtron" inherits="GameFontNormal" justifyH="LEFT" text="|cFF00BFFFhttps://blingtron.app|r - Discord bot for weekly vault &amp; raid reminders">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" relativeTo="$parentDesc" relativePoint="BOTTOMLEFT" x="0" y="-8"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString name="$parentPatreonLabel" parentKey="patreonLabel" inherits="GameFontNormal" justifyH="LEFT" text="|cFF00BFFFPatreon:|r">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" relativeTo="$parentBlingtron" relativePoint="BOTTOMLEFT" x="0" y="-12"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString name="$parentGithubLabel" parentKey="githubLabel" inherits="GameFontNormal" justifyH="LEFT" text="|cFF00BFFFGitHub:|r">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" relativeTo="$parentPatreonLabel" relativePoint="BOTTOMLEFT" x="0" y="-36"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString name="$parentEnginesTitle" parentKey="enginesTitle" inherits="GameFontNormal" justifyH="LEFT" text="|cFF00BFFFChess Engines:|r">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" relativeTo="$parentGithubLabel" relativePoint="BOTTOMLEFT" x="0" y="-36"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString name="$parentEnginesCredits" parentKey="enginesCredits" inherits="GameFontNormalSmall" justifyH="LEFT">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" relativeTo="$parentEnginesTitle" relativePoint="BOTTOMLEFT" x="0" y="-6"/>
+                                <Anchor point="RIGHT" x="0" y="0"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString name="$parentArtwork" parentKey="artworkLabel" inherits="GameFontNormalSmall" justifyH="LEFT" text="|cFF00BFFFChess piece artwork:|r By Cburnett (Wikimedia Commons), CC BY-SA 3.0.">
+                            <Anchors>
+                                <Anchor point="BOTTOMLEFT" x="0" y="24"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString name="$parentLicense" parentKey="licenseLabel" inherits="GameFontNormalSmall" justifyH="LEFT" text="|cFF00BFFFLicense:|r GNU GPL v3.0.">
+                            <Anchors>
+                                <Anchor point="BOTTOMLEFT" x="0" y="4"/>
+                            </Anchors>
+                        </FontString>
+                    </Layer>
+                </Layers>
+                <Frames>
+                    <EditBox name="$parentPatreonEdit" parentKey="patreonEdit" inherits="InputBoxTemplate" autoFocus="false">
+                        <Size x="420" y="22"/>
+                        <Anchors>
+                            <Anchor point="TOPLEFT" relativeTo="$parentPatreonLabel" relativePoint="BOTTOMLEFT" x="0" y="-4"/>
+                        </Anchors>
+                    </EditBox>
+                    <EditBox name="$parentGithubEdit" parentKey="githubEdit" inherits="InputBoxTemplate" autoFocus="false">
+                        <Size x="420" y="22"/>
+                        <Anchors>
+                            <Anchor point="TOPLEFT" relativeTo="$parentGithubLabel" relativePoint="BOTTOMLEFT" x="0" y="-4"/>
+                        </Anchors>
+                    </EditBox>
+                </Frames>
+            </Frame>
+        </Frames>
+    </Frame>
+
+    <Frame name="ChessChallengeFriendDialog" parent="UIParent" inherits="BasicFrameTemplateWithInset" frameStrata="DIALOG" frameLevel="200" hidden="true" movable="true" enableMouse="true">
+        <Size x="380" y="420"/>
+        <Anchors>
+            <Anchor point="CENTER"/>
+        </Anchors>
+        <Layers>
+            <Layer level="OVERLAY">
+                <FontString parentKey="statusText" inherits="GameFontNormal" text="Looking for players...">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="15" y="-35"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="nameLabel" inherits="GameFontNormal" text="Or enter a name:">
+                    <Anchors>
+                        <Anchor point="BOTTOMLEFT" x="15" y="78"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+        <Frames>
+            <ScrollFrame name="$parentScroll" parentKey="playerScroll" inherits="UIPanelScrollFrameTemplate">
+                <Anchors>
+                    <Anchor point="TOPLEFT" x="15" y="-60"/>
+                    <Anchor point="BOTTOMRIGHT" x="-35" y="110"/>
                 </Anchors>
                 <ScrollChild>
-                    <Frame name="ChessMainMenuScrollChild" parentKey="scrollChild">
-                        <Size x="400" y="1"/>
+                    <Frame name="ChessChallengeFriendScrollChild" parentKey="scrollChild">
+                        <Size x="320" y="1"/>
                     </Frame>
                 </ScrollChild>
             </ScrollFrame>
-            <CheckButton name="$parentDndCheck" parentKey="dndCheck" inherits="UICheckButtonTemplate">
+            <EditBox name="$parentNameInput" parentKey="nameInput" inherits="InputBoxTemplate" autoFocus="false">
+                <Size x="340" y="24"/>
                 <Anchors>
-                    <Anchor point="BOTTOMLEFT" x="12" y="107"/>
+                    <Anchor point="BOTTOMLEFT" x="20" y="48"/>
                 </Anchors>
-            </CheckButton>
-            <Button name="$parentFindMatchButton" parentKey="findMatchBtn" inherits="UIPanelButtonTemplate" text="Find match">
-                <Size x="430" y="28"/>
+            </EditBox>
+            <Button name="$parentSend" parentKey="sendBtn" inherits="UIPanelButtonTemplate" text="Send Challenge">
+                <Size x="150" y="26"/>
                 <Anchors>
-                    <Anchor point="BOTTOMLEFT" x="15" y="74"/>
-                </Anchors>
-            </Button>
-            <Button name="$parentChallengeButton" parentKey="challengeBtn" inherits="UIPanelButtonTemplate" text="Challenge Player">
-                <Size x="211" y="28"/>
-                <Anchors>
-                    <Anchor point="BOTTOMLEFT" x="15" y="42"/>
+                    <Anchor point="BOTTOMLEFT" x="15" y="14"/>
                 </Anchors>
             </Button>
-            <Button name="$parentComputerButton" parentKey="computerBtn" inherits="UIPanelButtonTemplate" text="Play vs Computer">
-                <Size x="211" y="28"/>
+            <Button name="$parentCancel" parentKey="cancelBtn" inherits="UIPanelButtonTemplate" text="Cancel">
+                <Size x="100" y="26"/>
                 <Anchors>
-                    <Anchor point="LEFT" relativeTo="$parentChallengeButton" relativePoint="RIGHT" x="8" y="0"/>
+                    <Anchor point="BOTTOMRIGHT" x="-15" y="14"/>
                 </Anchors>
             </Button>
         </Frames>

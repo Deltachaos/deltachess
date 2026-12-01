@@ -78,6 +78,12 @@ local function Initialize()
     if ChessDB.settings.boardMinimized == nil then
         ChessDB.settings.boardMinimized = false
     end
+    ChessDB.ratings = ChessDB.ratings or {}
+    for _, key in ipairs({ "bullet", "blitz", "rapid", "unlimited" }) do
+        if type(ChessDB.ratings[key]) ~= "number" then
+            ChessDB.ratings[key] = 1500
+        end
+    end
     
     -- Version check: if no version exists, clear games and history (old database format)
     if not ChessDB.version then
@@ -502,68 +508,8 @@ function DeltaChess:NotifyItIsYourTurn(gameId, opponentDisplayName)
 end
 
 --------------------------------------------------------------------------------
--- MAIN MENU WINDOW
+-- MAIN MENU WINDOW (ShowMainMenu lives in MainMenu.lua)
 --------------------------------------------------------------------------------
-function DeltaChess:ShowMainMenu()
-    -- Close existing menu if open
-    if self.frames.mainMenu and self.frames.mainMenu:IsShown() then
-        self.frames.mainMenu:Hide()
-        return
-    end
-    
-    -- Main menu layout is ChessMainMenu in Frames/Windows.xml.
-    if not self.frames.mainMenu then
-        local frame = ChessMainMenu
-        frame:SetFrameStrata("DIALOG")
-        frame:SetFrameLevel(100)
-        self:MakeDraggable(frame)
-        frame.TitleText:SetText("DeltaChess (by Deltachaos)")
-
-        frame.supportBtn:SetScript("OnClick", function()
-            DeltaChess:ShowSupportDialog()
-        end)
-
-        local scrollChild = frame.historyScroll.scrollChild or ChessMainMenuScrollChild
-        if frame.historyScroll:GetScrollChild() ~= scrollChild then
-            frame.historyScroll:SetScrollChild(scrollChild)
-        end
-        frame.scrollChild = scrollChild
-
-        local dndCheck = frame.dndCheck
-        SetCheckLabel(dndCheck, "Do Not Disturb (no challenge popups)")
-        dndCheck:SetChecked(DeltaChess.db.settings.dnd)
-        dndCheck:SetScript("OnClick", function(self)
-            DeltaChess.db.settings.dnd = self:GetChecked()
-            if DeltaChess.Minimap and DeltaChess.Minimap.UpdateDNDHighlight then
-                DeltaChess.Minimap:UpdateDNDHighlight()
-            end
-        end)
-
-        frame.findMatchBtn:SetScript("OnClick", function()
-            DeltaChess:FindMatch()
-        end)
-
-        frame.challengeBtn:SetScript("OnClick", function()
-            frame:Hide()
-            DeltaChess:ShowChallengeWindow()
-        end)
-        frame.computerBtn:SetScript("OnClick", function()
-            frame:Hide()
-            DeltaChess:ShowComputerGameWindow()
-        end)
-
-        frame.blingtronBg:SetColorTexture(0.1, 0.15, 0.2, 0.8)
-        frame.blingtronText:SetWidth(430)
-
-        self.frames.mainMenu = frame
-    end
-    
-    -- Refresh the content
-    self:RefreshMainMenuContent()
-    self:UpdateFindMatchButton()
-    
-    self.frames.mainMenu:Show()
-end
 
 -- Support dialog with copyable links
 function DeltaChess:ShowSupportDialog()
@@ -639,16 +585,21 @@ function DeltaChess:ShowSupportDialog()
     self.frames.supportDialog:Show()
 end
 
--- Refresh just the main menu content (without showing/hiding window)
+-- Refresh just the history tab content (without showing/hiding window)
 function DeltaChess:RefreshMainMenuContent()
     if not self.frames.mainMenu then return end
     
     if self.frames.mainMenu.dndCheck then
         self.frames.mainMenu.dndCheck:SetChecked(self.db.settings.dnd)
     end
+
+    if self.UpdateProfileBar then
+        self:UpdateProfileBar()
+    end
     
     -- Update history
     local scrollChild = self.frames.mainMenu.scrollChild
+    if not scrollChild then return end
     
     -- Clear old entries (frames)
     for _, child in ipairs({scrollChild:GetChildren()}) do

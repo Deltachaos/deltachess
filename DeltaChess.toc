@@ -25,6 +25,7 @@ Frames/Templates.xml
 Frames/Windows.xml
 
 Core.lua
+MainMenu.lua
 Sound.lua
 
 

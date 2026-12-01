@@ -404,17 +404,8 @@ function DeltaChess:BindNetworkGame(game)
     end)
 end
 
-function DeltaChess:UpdateFindMatchButton()
-    local btn = self.frames and self.frames.mainMenu and self.frames.mainMenu.findMatchBtn
-    if not btn then return end
-    if self.matchmaking and not self.matchmaking.state then
-        btn:SetText("Cancel search")
-    else
-        btn:SetText("Find match")
-    end
-end
-
-function DeltaChess:FindMatch()
+function DeltaChess:FindMatch(opts)
+    opts = opts or {}
     local chess = self:Chess()
     if not chess then return end
     if self.matchmaking and not self.matchmaking.state then
@@ -425,15 +416,39 @@ function DeltaChess:FindMatch()
         self:UpdateFindMatchButton()
         return
     end
-    local pending = chess:Matchmake({
-        color = "random",
+
+    local pending
+    local spec = {
         onFail = function(_, message)
             if self.matchmaking ~= pending then return end
             self.matchmaking = nil
             self:Print("|cFFFF0000" .. tostring(message or "Matchmaking failed.") .. "|r")
             self:UpdateFindMatchButton()
         end,
-    })
+    }
+    if opts.quick then
+        self:ApplyEloForBracket("rapid")
+        spec.any = true
+        spec.ranked = true
+        spec.clock = "10+5"
+        spec.color = "random"
+    else
+        local settings = self:BuildPlayGameSettings()
+        if settings.handicapSeconds and settings.handicapSeconds > 0 then
+            self:Print("|cFFFF0000Find match needs an equal clock. Use Challenge Friend for a handicap.|r")
+            return
+        end
+        self:ApplyEloForBracket(settings.bracket)
+        spec.ranked = settings.ranked and true or false
+        spec.color = settings.isRandom and "random" or settings.challengerColor
+        if settings.useClock then
+            spec.clock = string.format("%s+%d", tostring(settings.timeMinutes), settings.incrementSeconds or 0)
+        else
+            spec.untimed = true
+        end
+    end
+
+    pending = chess:Matchmake(spec)
     pending:resolve(function()
         self.matchmaking = nil
         self:UpdateFindMatchButton()
@@ -441,7 +456,9 @@ function DeltaChess:FindMatch()
     end, function(_, message)
         if self.matchmaking ~= pending then return end
         self.matchmaking = nil
-        self:Print("|cFFFF0000" .. tostring(message or "Matchmaking failed.") .. "|r")
+        if message ~= "The challenge was cancelled." then
+            self:Print("|cFFFF0000" .. tostring(message or "Matchmaking failed.") .. "|r")
+        end
         self:UpdateFindMatchButton()
     end)
     if pending.state == "err" then return end
@@ -493,6 +510,9 @@ function DeltaChess:SendChallenge(gameSettings)
         color = math.random(2) == 1 and COLOR.WHITE or COLOR.BLACK
     end
     local spec = { color = color }
+    if gameSettings.ranked then
+        spec.ranked = true
+    end
     if gameSettings.useClock then
         local mine = gameSettings.timeMinutes or 10
         local theirs = mine
@@ -508,6 +528,9 @@ function DeltaChess:SendChallenge(gameSettings)
             opponentTime = theirs,
             opponentInc = gameSettings.incrementSeconds or 0,
         }
+    end
+    if gameSettings.bracket and self.ApplyEloForBracket then
+        self:ApplyEloForBracket(gameSettings.bracket)
     end
     local watch = { done = false }
     local function fail(code, message)
