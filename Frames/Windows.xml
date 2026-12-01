@@ -5,7 +5,7 @@
     -->
 
     <Frame name="ChessMainMenu" parent="UIParent" inherits="BasicFrameTemplateWithInset" frameStrata="DIALOG" frameLevel="100" hidden="true" movable="true" enableMouse="true">
-        <Size x="720" y="640"/>
+        <Size x="625" y="640"/>
         <Anchors>
             <Anchor point="CENTER"/>
         </Anchors>
@@ -141,7 +141,7 @@
                         </Layers>
                         <Frames>
                             <Button name="$parentQuickFind" parentKey="quickFindBtn" inherits="UIPanelButtonTemplate" text="Find match">
-                                <Size x="280" y="32"/>
+                                <Size x="560" y="45"/>
                                 <Anchors>
                                     <Anchor point="BOTTOMLEFT" x="0" y="0"/>
                                 </Anchors>
@@ -190,13 +190,13 @@
                         </Layers>
                         <Frames>
                             <Frame name="$parentTimeButtons" parentKey="timeButtons">
-                                <Size x="680" y="176"/>
+                                <Size x="630" y="176"/>
                                 <Anchors>
                                     <Anchor point="TOPLEFT" x="0" y="-18"/>
                                 </Anchors>
                             </Frame>
                             <Frame name="$parentCustomTime" parentKey="customTime" hidden="true">
-                                <Size x="680" y="40"/>
+                                <Size x="630" y="40"/>
                                 <Anchors>
                                     <Anchor point="TOPLEFT" relativeTo="$parentTimeButtons" relativePoint="BOTTOMLEFT" x="0" y="-2"/>
                                 </Anchors>
@@ -279,13 +279,13 @@
                                 </Anchors>
                             </Slider>
                             <Button name="$parentFindMatch" parentKey="findMatchBtn" inherits="UIPanelButtonTemplate" text="Find match">
-                                <Size x="220" y="32"/>
+                                <Size x="275" y="45"/>
                                 <Anchors>
                                     <Anchor point="BOTTOMLEFT" x="0" y="0"/>
                                 </Anchors>
                             </Button>
                             <Button name="$parentChallengeFriend" parentKey="challengeFriendBtn" inherits="UIPanelButtonTemplate" text="Challenge Friend">
-                                <Size x="220" y="32"/>
+                                <Size x="275" y="45"/>
                                 <Anchors>
                                     <Anchor point="LEFT" relativeTo="$parentFindMatch" relativePoint="RIGHT" x="10" y="0"/>
                                 </Anchors>
@@ -322,14 +322,14 @@
                                 </FontString>
                                 <FontString name="$parentEngineDesc" parentKey="engineDescLabel" inherits="GameFontNormalSmall" justifyH="LEFT">
                                     <Color r="0.7" g="0.7" b="0.7"/>
-                                    <Size x="500" y="40"/>
+                                    <Size x="560" y="40"/>
                                     <Anchors>
                                         <Anchor point="TOPLEFT" x="4" y="-135"/>
                                     </Anchors>
                                 </FontString>
                                 <FontString name="$parentOpeningBookList" parentKey="openingBookList" inherits="GameFontNormalSmall" justifyH="LEFT" justifyV="TOP">
                                     <Color r="0.6" g="0.6" b="0.6"/>
-                                    <Size x="500" y="40"/>
+                                    <Size x="560" y="40"/>
                                     <Anchors>
                                         <Anchor point="TOPLEFT" x="24" y="-220"/>
                                     </Anchors>
@@ -343,7 +343,7 @@
                         </Layers>
                         <Frames>
                             <Slider name="$parentDiffSlider" parentKey="diffSlider" inherits="OptionsSliderTemplate">
-                                <Size x="320" y="17"/>
+                                <Size x="560" y="17"/>
                                 <Anchors>
                                     <Anchor point="TOPLEFT" x="0" y="-28"/>
                                 </Anchors>
@@ -377,7 +377,7 @@
                                 </Anchors>
                             </Button>
                             <Button name="$parentPlayBot" parentKey="playBotBtn" inherits="UIPanelButtonTemplate" text="Play">
-                                <Size x="220" y="32"/>
+                                <Size x="560" y="45"/>
                                 <Anchors>
                                     <Anchor point="BOTTOMLEFT" x="0" y="0"/>
                                 </Anchors>
@@ -400,7 +400,7 @@
                         </Anchors>
                         <ScrollChild>
                             <Frame name="ChessMainMenuLobbiesChild" parentKey="scrollChild">
-                                <Size x="660" y="1"/>
+                                <Size x="610" y="1"/>
                             </Frame>
                         </ScrollChild>
                     </ScrollFrame>
@@ -436,7 +436,7 @@
                         </Anchors>
                         <ScrollChild>
                             <Frame name="ChessMainMenuScrollChild" parentKey="scrollChild">
-                                <Size x="660" y="1"/>
+                                <Size x="545" y="1"/>
                             </Frame>
                         </ScrollChild>
                     </ScrollFrame>

@@ -600,7 +600,11 @@ function DeltaChess:RefreshMainMenuContent()
     -- Update history
     local scrollChild = self.frames.mainMenu.scrollChild
     if not scrollChild then return end
-    
+    local historyScroll = self.frames.mainMenu.historyScroll
+    local rowWidth = historyScroll and math.floor(historyScroll:GetWidth() or 0) or 0
+    if rowWidth < 100 then rowWidth = 545 end
+    scrollChild:SetWidth(rowWidth)
+
     -- Clear old entries (frames)
     for _, child in ipairs({scrollChild:GetChildren()}) do
         child:Hide()
@@ -687,7 +691,17 @@ function DeltaChess:RefreshMainMenuContent()
             
             DeltaChess._historyEntrySeq = (DeltaChess._historyEntrySeq or 0) + 1
             local entry = CreateFrame("Button", "DeltaChessHistoryEntry" .. DeltaChess._historyEntrySeq, scrollChild, "DeltaChessHistoryEntryTemplate")
+            entry:SetWidth(rowWidth)
             entry:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -yOffset)
+            local textWidth = math.max(120, rowWidth - 170)
+            entry.info:SetJustifyH("LEFT")
+            entry.info:SetWidth(textWidth)
+            entry.dateText:SetJustifyH("LEFT")
+            entry.dateText:SetWidth(textWidth)
+            entry.settingsText:SetJustifyH("LEFT")
+            entry.settingsText:SetWidth(textWidth)
+            entry.statusText:SetJustifyH("LEFT")
+            entry.statusText:SetWidth(textWidth)
 
             local bg = entry.bg
             if isActive or isPaused then

@@ -37,6 +37,45 @@ local function highlightButton(btn, selected)
     end
 end
 
+-- Bottom Play actions: full parent width, ~10% taller than the old 32px buttons.
+local ACTION_BTN_HEIGHT = 45
+local ACTION_BTN_GAP = 10
+
+local function layoutFullWidthActionButtons(parent, buttons)
+    if not parent or not buttons or #buttons == 0 then return end
+    local width = math.floor(parent:GetWidth() or 0)
+    if width < 100 then width = 560 end
+    local count = #buttons
+    local btnWidth = math.floor((width - ACTION_BTN_GAP * (count - 1)) / count)
+    for i = 1, count do
+        local btn = buttons[i]
+        btn:SetSize(btnWidth, ACTION_BTN_HEIGHT)
+        btn:ClearAllPoints()
+        if i == 1 then
+            btn:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0)
+        else
+            btn:SetPoint("LEFT", buttons[i - 1], "RIGHT", ACTION_BTN_GAP, 0)
+        end
+    end
+end
+
+function DeltaChess:LayoutPlayActionButtons()
+    local frame = self.frames and self.frames.mainMenu
+    if not frame then return end
+    if frame.quickArea and frame.quickArea.quickFindBtn then
+        layoutFullWidthActionButtons(frame.quickArea, { frame.quickArea.quickFindBtn })
+    end
+    if frame.customArea and frame.customArea.findMatchBtn and frame.customArea.challengeFriendBtn then
+        layoutFullWidthActionButtons(frame.customArea, {
+            frame.customArea.findMatchBtn,
+            frame.customArea.challengeFriendBtn,
+        })
+    end
+    if frame.botArea and frame.botArea.playBotBtn then
+        layoutFullWidthActionButtons(frame.botArea, { frame.botArea.playBotBtn })
+    end
+end
+
 function DeltaChess:EnsureRatings()
     if not self.db then return end
     self.db.ratings = self.db.ratings or {}
@@ -216,6 +255,7 @@ function DeltaChess:SelectPlayMode(mode)
     elseif mode == "bot" then
         self:EnsureBotControls()
     end
+    self:LayoutPlayActionButtons()
 end
 
 function DeltaChess:SelectPlayTime(timeId)
@@ -305,10 +345,7 @@ function DeltaChess:UpdateCustomPlayVisibility()
         y = -12
     end
 
-    custom.findMatchBtn:ClearAllPoints()
-    custom.findMatchBtn:SetPoint("BOTTOMLEFT", custom, "BOTTOMLEFT", 0, 0)
-    custom.challengeFriendBtn:ClearAllPoints()
-    custom.challengeFriendBtn:SetPoint("LEFT", custom.findMatchBtn, "RIGHT", 10, 0)
+    self:LayoutPlayActionButtons()
 
     local handicapActive = showUnranked and math.floor(custom.handicapSecondsSlider:GetValue() or 0) > 0
     if handicapActive then
@@ -401,14 +438,17 @@ function DeltaChess:EnsureBotControls()
     frame.playState.botDifficulty = 1200
     frame.playState.botEngine = DeltaChessFramework.Engines:GetEffectiveDefaultId()
 
-    bot.diffDesc:SetWidth(520)
+    local botWidth = math.floor(bot:GetWidth() or 560)
+    if botWidth < 200 then botWidth = 560 end
+    bot.diffSlider:SetWidth(botWidth)
+    bot.diffDesc:SetWidth(botWidth)
     bot.diffDesc:SetJustifyH("LEFT")
     bot.diffDesc:SetWordWrap(true)
-    bot.engineDescLabel:SetWidth(520)
+    bot.engineDescLabel:SetWidth(botWidth)
     bot.engineDescLabel:SetJustifyH("LEFT")
     bot.engineDescLabel:SetWordWrap(true)
     bot.engineDescLabel:SetTextColor(0.7, 0.7, 0.7)
-    bot.openingBookList:SetWidth(520)
+    bot.openingBookList:SetWidth(math.max(100, botWidth - 24))
     bot.openingBookList:SetJustifyH("LEFT")
     bot.openingBookList:SetJustifyV("TOP")
     bot.openingBookList:SetWordWrap(true)
@@ -461,7 +501,7 @@ function DeltaChess:EnsureBotControls()
         bot.diffValue:SetText(tostring(frame.playState.botDifficulty))
     end
 
-    UIDropDownMenu_SetWidth(bot.engineDropdown, 280)
+    UIDropDownMenu_SetWidth(bot.engineDropdown, math.max(160, botWidth - 30))
     self:RefreshBotEngineDropdown()
     self:UpdateBotOpeningBooks(frame.playState.botDifficulty or 1200)
 
@@ -495,6 +535,7 @@ function DeltaChess:EnsureBotControls()
             useOpeningBook = bot.openingBookCheck:GetChecked() and true or false,
         })
     end)
+    self:LayoutPlayActionButtons()
 end
 
 function DeltaChess:RefreshBotEngineDropdown()
@@ -658,12 +699,12 @@ function DeltaChess:RefreshAboutPanel()
     local about = frame.aboutPanel
     local PATREON_URL = "https://patreon.com/c/blingtronapp"
     local GITHUB_URL = "https://github.com/Deltachaos/deltachess"
-    about.thankYou:SetWidth(660)
-    about.desc:SetWidth(660)
-    about.blingtron:SetWidth(660)
-    about.enginesCredits:SetWidth(660)
-    about.artworkLabel:SetWidth(660)
-    about.licenseLabel:SetWidth(660)
+    about.thankYou:SetWidth(610)
+    about.desc:SetWidth(610)
+    about.blingtron:SetWidth(610)
+    about.enginesCredits:SetWidth(610)
+    about.artworkLabel:SetWidth(610)
+    about.licenseLabel:SetWidth(610)
     about.patreonEdit:SetText(PATREON_URL)
     about.patreonEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     about.patreonEdit:SetScript("OnEditFocusLost", function(self) self:SetText(PATREON_URL) end)
@@ -768,7 +809,7 @@ function DeltaChess:WireMainMenu()
     self:MakeDraggable(frame)
     frame.TitleText:SetText("DeltaChess")
     frame.blingtronBg:SetColorTexture(0.1, 0.15, 0.2, 0.8)
-    frame.blingtronText:SetWidth(680)
+    frame.blingtronText:SetWidth(630)
 
     frame.playState = {
         mode = "quick",
@@ -956,4 +997,5 @@ function DeltaChess:ShowMainMenu()
     self:UpdateFindMatchButton()
     self:SelectMainMenuTab(self.frames.mainMenu.activeTab or "play")
     self.frames.mainMenu:Show()
+    self:LayoutPlayActionButtons()
 end
