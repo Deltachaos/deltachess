@@ -102,7 +102,7 @@
             <Frame name="$parentPlayPanel" parentKey="playPanel">
                 <Anchors>
                     <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
-                    <Anchor point="BOTTOMRIGHT" x="-20" y="120"/>
+                    <Anchor point="BOTTOMRIGHT" x="-20" y="52"/>
                 </Anchors>
                 <Frames>
                     <Button name="$parentModeQuick" parentKey="modeQuick" inherits="UIPanelButtonTemplate" text="Quick">
@@ -181,19 +181,24 @@
                                         <Anchor point="TOPLEFT" x="0" y="-250"/>
                                     </Anchors>
                                 </FontString>
+                                <FontString parentKey="handicapLabel" inherits="GameFontNormal" text="Time Handicap:" hidden="true">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" x="320" y="-250"/>
+                                    </Anchors>
+                                </FontString>
                             </Layer>
                         </Layers>
                         <Frames>
                             <Frame name="$parentTimeButtons" parentKey="timeButtons">
-                                <Size x="680" y="180"/>
+                                <Size x="680" y="176"/>
                                 <Anchors>
                                     <Anchor point="TOPLEFT" x="0" y="-18"/>
                                 </Anchors>
                             </Frame>
                             <Frame name="$parentCustomTime" parentKey="customTime" hidden="true">
-                                <Size x="680" y="70"/>
+                                <Size x="680" y="40"/>
                                 <Anchors>
-                                    <Anchor point="TOPLEFT" relativeTo="$parentTimeButtons" relativePoint="BOTTOMLEFT" x="0" y="-8"/>
+                                    <Anchor point="TOPLEFT" relativeTo="$parentTimeButtons" relativePoint="BOTTOMLEFT" x="0" y="-2"/>
                                 </Anchors>
                                 <Layers>
                                     <Layer level="OVERLAY">
@@ -236,7 +241,7 @@
                             </Frame>
                             <CheckButton name="$parentRankedCheck" parentKey="rankedCheck" inherits="UICheckButtonTemplate">
                                 <Anchors>
-                                    <Anchor point="TOPLEFT" relativeTo="$parentTimeButtons" relativePoint="BOTTOMLEFT" x="0" y="-12"/>
+                                    <Anchor point="TOPLEFT" relativeTo="$parentTimeButtons" relativePoint="BOTTOMLEFT" x="0" y="-8"/>
                                 </Anchors>
                             </CheckButton>
                             <Button name="$parentWhite" parentKey="whiteBtn" inherits="UIPanelButtonTemplate" text="White" hidden="true">
@@ -385,7 +390,7 @@
             <Frame name="$parentLobbiesPanel" parentKey="lobbiesPanel" hidden="true">
                 <Anchors>
                     <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
-                    <Anchor point="BOTTOMRIGHT" x="-40" y="120"/>
+                    <Anchor point="BOTTOMRIGHT" x="-40" y="52"/>
                 </Anchors>
                 <Frames>
                     <ScrollFrame name="$parentScroll" parentKey="lobbiesScroll" inherits="UIPanelScrollFrameTemplate">
@@ -405,7 +410,7 @@
             <Frame name="$parentPuzzlePanel" parentKey="puzzlePanel" hidden="true">
                 <Anchors>
                     <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
-                    <Anchor point="BOTTOMRIGHT" x="-20" y="120"/>
+                    <Anchor point="BOTTOMRIGHT" x="-20" y="52"/>
                 </Anchors>
                 <Layers>
                     <Layer level="OVERLAY">
@@ -421,7 +426,7 @@
             <Frame name="$parentHistoryPanel" parentKey="historyPanel" hidden="true">
                 <Anchors>
                     <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
-                    <Anchor point="BOTTOMRIGHT" x="-40" y="120"/>
+                    <Anchor point="BOTTOMRIGHT" x="-40" y="52"/>
                 </Anchors>
                 <Frames>
                     <ScrollFrame name="$parentScroll" parentKey="historyScroll" inherits="UIPanelScrollFrameTemplate">
@@ -441,7 +446,7 @@
             <Frame name="$parentAchievementsPanel" parentKey="achievementsPanel" hidden="true">
                 <Anchors>
                     <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
-                    <Anchor point="BOTTOMRIGHT" x="-20" y="120"/>
+                    <Anchor point="BOTTOMRIGHT" x="-20" y="52"/>
                 </Anchors>
                 <Layers>
                     <Layer level="OVERLAY">
@@ -457,7 +462,7 @@
             <Frame name="$parentAboutPanel" parentKey="aboutPanel" hidden="true">
                 <Anchors>
                     <Anchor point="TOPLEFT" relativeTo="$parentTabPlay" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
-                    <Anchor point="BOTTOMRIGHT" x="-20" y="120"/>
+                    <Anchor point="BOTTOMRIGHT" x="-20" y="52"/>
                 </Anchors>
                 <Layers>
                     <Layer level="OVERLAY">

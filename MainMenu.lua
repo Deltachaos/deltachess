@@ -106,12 +106,14 @@ function DeltaChess:BuildPlayGameSettings(opponent, battleTag)
     end
     local handicapSeconds = 0
     local handicapSide = nil
-    if not ranked and frame and frame.customArea.handicapCheck:GetChecked() then
+    if not ranked and frame and frame.customArea.handicapSecondsSlider then
         handicapSeconds = math.floor(frame.customArea.handicapSecondsSlider:GetValue() or 0)
-        if state.handicapSide == "challenger" then
-            handicapSide = finalColor
-        elseif state.handicapSide == "opponent" then
-            handicapSide = (finalColor == COLOR.WHITE) and COLOR.BLACK or COLOR.WHITE
+        if handicapSeconds > 0 then
+            if state.handicapSide == "challenger" then
+                handicapSide = finalColor
+            elseif state.handicapSide == "opponent" then
+                handicapSide = (finalColor == COLOR.WHITE) and COLOR.BLACK or COLOR.WHITE
+            end
         end
     end
     return {
@@ -242,7 +244,6 @@ function DeltaChess:UpdateCustomPlayVisibility()
     local ranked = frame.playState.ranked ~= false
     local showUnranked = not ranked
     local showCustomTime = frame.playState.timeId == "custom"
-    local showHandicap = showUnranked and custom.handicapCheck:GetChecked()
 
     if showCustomTime then
         custom.customTime:Show()
@@ -253,28 +254,32 @@ function DeltaChess:UpdateCustomPlayVisibility()
     custom.whiteBtn:SetShown(showUnranked)
     custom.blackBtn:SetShown(showUnranked)
     custom.randomBtn:SetShown(showUnranked)
-    custom.handicapCheck:SetShown(showUnranked)
-    custom.handicapSideDropdown:SetShown(showHandicap)
-    custom.handicapSecondsSlider:SetShown(showHandicap)
+    custom.handicapCheck:Hide()
+    if custom.handicapLabel then
+        custom.handicapLabel:SetShown(showUnranked)
+    end
+    custom.handicapSideDropdown:SetShown(showUnranked)
+    custom.handicapSecondsSlider:SetShown(showUnranked)
+    if custom.handicapSecondsValue then
+        custom.handicapSecondsValue:SetShown(showUnranked)
+    end
 
     -- Stack the controls under the time-button block so nothing overlaps.
-    local anchor = custom.timeButtons
-    local y = -12
-    if showCustomTime then
-        custom.customTime:ClearAllPoints()
-        custom.customTime:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
-        anchor = custom.customTime
-        y = -10
-    end
+    custom.customTime:ClearAllPoints()
+    custom.customTime:SetPoint("TOPLEFT", custom.timeButtons, "BOTTOMLEFT", 0, -2)
+
+    -- Gap under the time sliders (only used when Custom time is selected).
+    -- This is relative to the slider widget itself — not customTime's frame bottom.
+    local CUSTOM_TIME_RANKED_GAP = -14
 
     custom.rankedCheck:ClearAllPoints()
-    custom.rankedCheck:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
-    if showUnranked then
-        custom.handicapCheck:ClearAllPoints()
-        custom.handicapCheck:SetPoint("LEFT", custom.rankedCheck, "RIGHT", 24, 0)
+    if showCustomTime then
+        custom.rankedCheck:SetPoint("TOPLEFT", custom.customTime.timeSlider, "BOTTOMLEFT", 0, CUSTOM_TIME_RANKED_GAP)
+    else
+        custom.rankedCheck:SetPoint("TOPLEFT", custom.timeButtons, "BOTTOMLEFT", 0, -8)
     end
-    anchor = custom.rankedCheck
-    y = -8
+    local anchor = custom.rankedCheck
+    local y = -8
 
     if showUnranked then
         custom.colorLabel:ClearAllPoints()
@@ -285,15 +290,19 @@ function DeltaChess:UpdateCustomPlayVisibility()
         custom.blackBtn:SetPoint("LEFT", custom.whiteBtn, "RIGHT", 6, 0)
         custom.randomBtn:ClearAllPoints()
         custom.randomBtn:SetPoint("LEFT", custom.blackBtn, "RIGHT", 6, 0)
-        anchor = custom.whiteBtn
-        y = -12
-
-        if showHandicap then
+        if custom.handicapLabel then
+            custom.handicapLabel:ClearAllPoints()
+            custom.handicapLabel:SetPoint("LEFT", custom.colorLabel, "RIGHT", 220, 0)
+            custom.handicapSideDropdown:ClearAllPoints()
+            custom.handicapSideDropdown:SetPoint("TOPLEFT", custom.handicapLabel, "BOTTOMLEFT", -15, -2)
+        else
             custom.handicapSideDropdown:ClearAllPoints()
             custom.handicapSideDropdown:SetPoint("LEFT", custom.randomBtn, "RIGHT", 16, 0)
-            custom.handicapSecondsSlider:ClearAllPoints()
-            custom.handicapSecondsSlider:SetPoint("TOPLEFT", custom.handicapSideDropdown, "BOTTOMLEFT", 15, -6)
         end
+        custom.handicapSecondsSlider:ClearAllPoints()
+        custom.handicapSecondsSlider:SetPoint("TOPLEFT", custom.handicapSideDropdown, "BOTTOMLEFT", 15, -6)
+        anchor = custom.whiteBtn
+        y = -12
     end
 
     custom.findMatchBtn:ClearAllPoints()
@@ -301,7 +310,7 @@ function DeltaChess:UpdateCustomPlayVisibility()
     custom.challengeFriendBtn:ClearAllPoints()
     custom.challengeFriendBtn:SetPoint("LEFT", custom.findMatchBtn, "RIGHT", 10, 0)
 
-    local handicapActive = showHandicap and math.floor(custom.handicapSecondsSlider:GetValue() or 0) > 0
+    local handicapActive = showUnranked and math.floor(custom.handicapSecondsSlider:GetValue() or 0) > 0
     if handicapActive then
         custom.findMatchBtn:Disable()
     else
@@ -843,10 +852,7 @@ function DeltaChess:WireMainMenu()
         DeltaChess:UpdateCustomPlayVisibility()
     end)
 
-    SetCheckLabel(custom.handicapCheck, "Time handicap")
-    custom.handicapCheck:SetScript("OnClick", function()
-        DeltaChess:UpdateCustomPlayVisibility()
-    end)
+    custom.handicapCheck:Hide()
     UIDropDownMenu_SetWidth(custom.handicapSideDropdown, 160)
     UIDropDownMenu_Initialize(custom.handicapSideDropdown, function(dropdown, level)
         local choices = {
@@ -872,17 +878,36 @@ function DeltaChess:WireMainMenu()
     if custom.handicapSecondsSlider.SetObeyStepOnDrag then
         custom.handicapSecondsSlider:SetObeyStepOnDrag(true)
     end
-    custom.handicapSecondsSlider:SetScript("OnValueChanged", function()
+    if custom.handicapSecondsSlider.Text then custom.handicapSecondsSlider.Text:SetText("") end
+    if custom.handicapSecondsSlider.Low then custom.handicapSecondsSlider.Low:SetText("") end
+    if custom.handicapSecondsSlider.High then custom.handicapSecondsSlider.High:SetText("") end
+    if not custom.handicapSecondsValue then
+        local valueText = custom:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        valueText:SetPoint("LEFT", custom.handicapSecondsSlider, "RIGHT", 12, 0)
+        custom.handicapSecondsValue = valueText
+    end
+    local function updateHandicapSecondsValue(value)
+        custom.handicapSecondsValue:SetText(math.floor(value or 0) .. "s")
+    end
+    updateHandicapSecondsValue(custom.handicapSecondsSlider:GetValue())
+    custom.handicapSecondsSlider:SetScript("OnValueChanged", function(self, value)
+        updateHandicapSecondsValue(value)
         DeltaChess:UpdateCustomPlayVisibility()
     end)
 
     local customTime = custom.customTime
+    -- Values are shown beside the labels; hide OptionsSliderTemplate Low/High/Text
+    -- so they don't stick past the frame and swallow Ranked spacing tweaks.
+    local function stripSliderChrome(slider)
+        if slider.Text then slider.Text:SetText("") end
+        if slider.Low then slider.Low:SetText("") end
+        if slider.High then slider.High:SetText("") end
+    end
     customTime.timeSlider:SetMinMaxValues(1, 60)
     customTime.timeSlider:SetValue(10)
     customTime.timeSlider:SetValueStep(1)
     if customTime.timeSlider.SetObeyStepOnDrag then customTime.timeSlider:SetObeyStepOnDrag(true) end
-    customTime.timeSlider.Low:SetText("1")
-    customTime.timeSlider.High:SetText("60")
+    stripSliderChrome(customTime.timeSlider)
     customTime.timeSlider:SetScript("OnValueChanged", function(self, value)
         customTime.timeValue:SetText(tostring(math.floor(value)))
     end)
@@ -890,8 +915,7 @@ function DeltaChess:WireMainMenu()
     customTime.incSlider:SetValue(0)
     customTime.incSlider:SetValueStep(1)
     if customTime.incSlider.SetObeyStepOnDrag then customTime.incSlider:SetObeyStepOnDrag(true) end
-    customTime.incSlider.Low:SetText("0")
-    customTime.incSlider.High:SetText("60")
+    stripSliderChrome(customTime.incSlider)
     customTime.incSlider:SetScript("OnValueChanged", function(self, value)
         customTime.incValue:SetText(tostring(math.floor(value)))
     end)
