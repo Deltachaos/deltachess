@@ -34,6 +34,42 @@ function DeltaChess:Chess()
     return chess
 end
 
+function DeltaChess:SaveChessSession()
+    if not self.db or not self.chess then return end
+    self.db.multiplayer = self.chess:Serialize()
+end
+
+function DeltaChess:RestoreChessSession()
+    local chess = self.chess
+    local saved = self.db and self.db.multiplayer
+    if not chess or type(saved) ~= "table" then return end
+    if not chess:Deserialize(saved) then return end
+    local game = chess.game
+    if not game then return end
+    self:BindNetworkGame(game)
+    self.netGames[game.id] = game
+    local board = DeltaChess.GetBoard(game.id)
+    if not board then
+        self:Print("A multiplayer game is still in progress, but the board was not saved.")
+        return
+    end
+    local opponent = (game.player and game.player.DisplayName) and game.player:DisplayName() or "Opponent"
+    self:Print("Reconnected to your game with " .. opponent .. ".")
+    local pending = game.pendingMove
+    if pending and game.moveAnswer and not game.moveAnswer.state then
+        self:LockBoard(game.id)
+        game.moveAnswer:resolve(function()
+            self:UnlockBoard(game.id)
+            self:ApplyNetworkMove(game, pending.uci, pending.times, false)
+            self:SaveChessSession()
+        end, function(_, message)
+            self:UnlockBoard(game.id)
+            self:Print("|cFFFF0000" .. tostring(message or "Move was not accepted.") .. "|r")
+            self:SaveChessSession()
+        end)
+    end
+end
+
 function DeltaChess:IsBoardLocked(gameId)
     return self.pendingAck[gameId] ~= nil
 end
@@ -291,7 +327,9 @@ function DeltaChess:BindChess(chess)
 
     chess:OnGame(function(game)
         self:BindNetworkGame(game)
+        if game.restored then return end
         self:StartNetworkGame(game)
+        self:SaveChessSession()
     end)
 end
 
@@ -308,9 +346,11 @@ function DeltaChess:BindNetworkGame(game)
         -- Accept before applying so a mating move is confirmed before the result is sent.
         move:Accept()
         self:ApplyNetworkMove(game, move.uci, move.times, true)
+        self:SaveChessSession()
     end)
     game:OnOver(function(result, reason)
         self:ApplyNetworkResult(game, result, reason)
+        self:SaveChessSession()
     end)
     game:OnDrawOffer(function(offer)
         local board = DeltaChess.GetBoard(game.id)
@@ -360,6 +400,7 @@ function DeltaChess:BindNetworkGame(game)
             DeltaChess.UI:UpdateBoard(DeltaChess.UI.activeFrame)
         end
         self:RefreshMainMenuContent()
+        self:SaveChessSession()
     end)
 end
 
@@ -488,6 +529,7 @@ function DeltaChess:SendChallenge(gameSettings)
     if pending.state ~= "err" then
         local displayName = gameSettings.opponentBattleTag or target
         self:Print("Challenge sent to " .. displayName)
+        self:SaveChessSession()
     end
 end
 
@@ -499,6 +541,7 @@ function DeltaChess:AcceptChallenge(challengeData)
             self:Print("|cFFFF0000" .. tostring(message or "Could not accept the challenge.") .. "|r")
         end,
     })
+    self:SaveChessSession()
 end
 
 function DeltaChess:DeclineChallenge(challengeData)
@@ -536,17 +579,20 @@ function DeltaChess:SendMoveWithConfirmation(gameId, uci)
             if DeltaChess.UI.activeFrame and DeltaChess.UI.activeFrame.gameId == gameId then
                 DeltaChess.UI:UpdateBoard(DeltaChess.UI.activeFrame)
             end
+            self:SaveChessSession()
             return
         end
         if not self:ApplyNetworkMove(game, uci, times, false) then
             self:Print("|cFFFF0000Could not apply the move.|r")
         end
+        self:SaveChessSession()
     end
     if times then
         game:Move(uci, times, done)
     else
         game:Move(uci, done)
     end
+    self:SaveChessSession()
     return true
 end
 

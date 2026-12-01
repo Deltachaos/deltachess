@@ -96,12 +96,15 @@ local function Initialize()
         DeltaChess:SlashCommand(msg)
     end
     
+    -- Restore metatables for saved games before reconnecting the session
+    DeltaChess:RestoreSavedGames()
+
     if DeltaChess.Chess then
         DeltaChess:Chess()
+        if DeltaChess.RestoreChessSession then
+            DeltaChess:RestoreChessSession()
+        end
     end
-
-    -- Restore metatables for saved games
-    DeltaChess:RestoreSavedGames()
 
     -- Engine searches live in memory only. A reload during the computer's move
     -- leaves the game running on the computer's turn with no session; start it again.
@@ -110,7 +113,7 @@ local function Initialize()
     -- Premoves are stored on each board (and survive SavedVariables). Only the
     -- short play-timer is lost on reload; fire any that are already our turn.
     DeltaChess.ResumePendingPremoves()
-    
+
     DeltaChess:Print("DeltaChess addon loaded! Use /chess to challenge a player or /chess menu to open settings.")
     
     -- Initialize minimap button after a short delay
@@ -137,6 +140,9 @@ local function Initialize()
 
         if DeltaChess.WatchNetworkClocks then
             DeltaChess:WatchNetworkClocks()
+        end
+        if DeltaChess.SaveChessSession then
+            DeltaChess:SaveChessSession()
         end
 
         -- Update minimap your-turn highlight
@@ -204,9 +210,14 @@ end
 
 -- Load on player login
 eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("PLAYER_LOGOUT")
 eventFrame:SetScript("OnEvent", function(self, event)
     if event == "PLAYER_LOGIN" then
         Initialize()
+    elseif event == "PLAYER_LOGOUT" then
+        if DeltaChess.SaveChessSession then
+            DeltaChess:SaveChessSession()
+        end
     end
 end)
 
