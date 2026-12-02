@@ -2,7 +2,8 @@
 
 local DeltaChess = LibStub("DeltaChess-1.0")
 local DeltaChessFramework = LibStub("DeltachessFramework-1.0")
-DeltaChess.version = "1.0.0"
+DeltaChess.version = "1.2.0"
+DeltaChess.DEFAULT_RATING = 300
 
 -- Local reference for constants (set after Constants loads)
 local COLOR
@@ -67,6 +68,7 @@ local function Initialize()
             settings = {
                 showMinimapButton = true,
                 dnd = false,
+                debugLog = false,
                 boardMinimized = false,
                 boardPosition = nil  -- { point, relativePoint, x, y } from GetPoint(1), relative to UIParent
             }
@@ -75,8 +77,26 @@ local function Initialize()
     if ChessDB.settings.dnd == nil then
         ChessDB.settings.dnd = false
     end
+    if ChessDB.settings.debugLog == nil then
+        ChessDB.settings.debugLog = false
+    end
     if ChessDB.settings.boardMinimized == nil then
         ChessDB.settings.boardMinimized = false
+    end
+    ChessDB.ratings = ChessDB.ratings or {}
+    -- Older builds wrote 1500 into every bracket on first load. Move those stores
+    -- onto the new default once; later games keep whatever rating they earn.
+    if ChessDB.ratingsVersion ~= 1 then
+        for _, key in ipairs({ "bullet", "blitz", "rapid", "unlimited" }) do
+            ChessDB.ratings[key] = DeltaChess.DEFAULT_RATING
+        end
+        ChessDB.ratingsVersion = 1
+    else
+        for _, key in ipairs({ "bullet", "blitz", "rapid", "unlimited" }) do
+            if type(ChessDB.ratings[key]) ~= "number" then
+                ChessDB.ratings[key] = DeltaChess.DEFAULT_RATING
+            end
+        end
     end
     
     -- Version check: if no version exists, clear games and history (old database format)
@@ -96,30 +116,15 @@ local function Initialize()
         DeltaChess:SlashCommand(msg)
     end
     
-    -- Register addon messages
-    C_ChatInfo.RegisterAddonMessagePrefix("ChessChallenge")
-    C_ChatInfo.RegisterAddonMessagePrefix("ChessMove")
-    C_ChatInfo.RegisterAddonMessagePrefix("ChessResponse")
-    C_ChatInfo.RegisterAddonMessagePrefix("ChessResign")
-    C_ChatInfo.RegisterAddonMessagePrefix("ChessDraw")
-    C_ChatInfo.RegisterAddonMessagePrefix("ChessAck")
-    C_ChatInfo.RegisterAddonMessagePrefix("ChessPing")
-    C_ChatInfo.RegisterAddonMessagePrefix("ChessPause")
-    C_ChatInfo.RegisterAddonMessagePrefix("ChessUnpause")
-    
-    -- Register for addon messages
-    eventFrame:RegisterEvent("CHAT_MSG_ADDON")
-    eventFrame:RegisterEvent("CHAT_MSG_BN_WHISPER")
-    eventFrame:SetScript("OnEvent", function(self, event, ...)
-        if event == "CHAT_MSG_ADDON" then
-            DeltaChess:OnCommReceived(...)
-        elseif event == "CHAT_MSG_BN_WHISPER" then
-            DeltaChess:OnBNetWhisperReceived(...)
-        end
-    end)
-    
-    -- Restore metatables for saved games
+    -- Restore metatables for saved games before reconnecting the session
     DeltaChess:RestoreSavedGames()
+
+    if DeltaChess.Chess then
+        DeltaChess:Chess()
+        if DeltaChess.RestoreChessSession then
+            DeltaChess:RestoreChessSession()
+        end
+    end
 
     -- Engine searches live in memory only. A reload during the computer's move
     -- leaves the game running on the computer's turn with no session; start it again.
@@ -128,7 +133,7 @@ local function Initialize()
     -- Premoves are stored on each board (and survive SavedVariables). Only the
     -- short play-timer is lost on reload; fire any that are already our turn.
     DeltaChess.ResumePendingPremoves()
-    
+
     DeltaChess:Print("DeltaChess addon loaded! Use /chess to challenge a player or /chess menu to open settings.")
     
     -- Initialize minimap button after a short delay
@@ -138,19 +143,35 @@ local function Initialize()
         end
     end)
 
-    -- Periodic ticker: archive ended games and update minimap highlight
+    -- Periodic ticker: finish network ends, then archive boards and update minimap.
+    -- WatchNetworkClocks must run before SaveGameToHistory: archiving RemoveBoard's the
+    -- board, and Flag/Over + rating need GetBoard (and chess.game must be cleared).
     DeltaChess.CreateTicker(2, function()
+        if DeltaChess.WatchNetworkClocks then
+            DeltaChess:WatchNetworkClocks()
+        end
+
         -- Move ended games from db.games to history
         if DeltaChess.db and DeltaChess.db.games then
             for gameId, board in pairs(DeltaChess.db.games) do
                 if board:IsEnded() then
-                    -- Update the frame before saving (which removes the board)
-                    if DeltaChess.UI and DeltaChess.UI.activeFrame and DeltaChess.UI.activeFrame.gameId == gameId then
-                        DeltaChess.UI:UpdateBoard(DeltaChess.UI.activeFrame)
+                    -- Keep networked games until LibChessMultiplayer finishes (clears chess.game).
+                    local net = DeltaChess.NetworkGame and DeltaChess:NetworkGame(gameId)
+                    if net and not net.over and DeltaChess.AnnounceNetworkEnd then
+                        DeltaChess:AnnounceNetworkEnd(net, board)
                     end
-                    DeltaChess:SaveGameToHistory(board)
+                    if not (net and not net.over) then
+                        if DeltaChess.UI and DeltaChess.UI.activeFrame and DeltaChess.UI.activeFrame.gameId == gameId then
+                            DeltaChess.UI:UpdateBoard(DeltaChess.UI.activeFrame)
+                        end
+                        DeltaChess:SaveGameToHistory(board)
+                    end
                 end
             end
+        end
+
+        if DeltaChess.SaveChessSession then
+            DeltaChess:SaveChessSession()
         end
 
         -- Update minimap your-turn highlight
@@ -218,9 +239,14 @@ end
 
 -- Load on player login
 eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("PLAYER_LOGOUT")
 eventFrame:SetScript("OnEvent", function(self, event)
     if event == "PLAYER_LOGIN" then
         Initialize()
+    elseif event == "PLAYER_LOGOUT" then
+        if DeltaChess.SaveChessSession then
+            DeltaChess:SaveChessSession()
+        end
     end
 end)
 
@@ -423,25 +449,37 @@ function DeltaChess:GetLocalPlayerInfo()
 end
 
 -- True if it is this player's turn on the given board (active games only).
-local function isPlayerTurnOnBoard(board, playerName)
+local function nameIsLocalPlayer(name, playerCharName, playerName)
+    return name and (name == playerCharName or name == playerName)
+end
+
+local function isPlayerTurnOnBoard(board, playerCharName, playerName)
     if not board or not board:IsActive() then return false end
     local currentTurn = board:GetCurrentTurn()
     if board:OneOpponentIsEngine() then
         local playerColor = board:GetPlayerColor() or COLOR.WHITE
         return currentTurn == playerColor
     end
-    local white = board:GetWhitePlayerName()
-    local black = board:GetBlackPlayerName()
-    return (white == playerName and currentTurn == COLOR.WHITE) or
-           (black == playerName and currentTurn == COLOR.BLACK)
+    -- Network games store the local color; older games only have player names.
+    local playerColor = board:GetPlayerColor()
+    if not playerColor then
+        local white = board:GetWhitePlayerName()
+        local black = board:GetBlackPlayerName()
+        if nameIsLocalPlayer(white, playerCharName, playerName) then
+            playerColor = COLOR.WHITE
+        elseif nameIsLocalPlayer(black, playerCharName, playerName) then
+            playerColor = COLOR.BLACK
+        end
+    end
+    return playerColor ~= nil and currentTurn == playerColor
 end
 
 -- Check if it's the player's turn in any active game
 function DeltaChess:IsMyTurnInAnyGame()
     if not self.db or not self.db.games then return false end
-    local _, playerName = self:GetLocalPlayerInfo()
+    local playerCharName, playerName = self:GetLocalPlayerInfo()
     for _, board in pairs(self.db.games) do
-        if isPlayerTurnOnBoard(board, playerName) then
+        if isPlayerTurnOnBoard(board, playerCharName, playerName) then
             return true
         end
     end
@@ -451,13 +489,43 @@ end
 -- Check if any active game is waiting on the opponent or computer to move
 function DeltaChess:IsWaitingInAnyGame()
     if not self.db or not self.db.games then return false end
-    local _, playerName = self:GetLocalPlayerInfo()
+    local playerCharName, playerName = self:GetLocalPlayerInfo()
     for _, board in pairs(self.db.games) do
-        if board:IsActive() and not isPlayerTurnOnBoard(board, playerName) then
+        if board:IsActive() and not isPlayerTurnOnBoard(board, playerCharName, playerName) then
             return true
         end
     end
     return false
+end
+
+-- Prefer the newest active game; otherwise the newest paused game (minimap right-click).
+function DeltaChess:GetMostRecentOpenableGameId()
+    local activeId, activeTime = nil, 0
+    local pausedId, pausedTime = nil, 0
+    if self.db and self.db.games then
+        for gameId, board in pairs(self.db.games) do
+            local startTime = board:GetStartTime() or 0
+            if board:IsActive() and startTime > activeTime then
+                activeId = gameId
+                activeTime = startTime
+            elseif board:IsPaused() and startTime > pausedTime then
+                pausedId = gameId
+                pausedTime = startTime
+            end
+        end
+    end
+    return activeId or pausedId
+end
+
+function DeltaChess:OpenMostRecentGame()
+    local gameId = self:GetMostRecentOpenableGameId()
+    if not gameId then return false end
+    local board = DeltaChess.GetBoard(gameId)
+    if board and board:IsPaused() and not board:OneOpponentIsEngine() then
+        self:RequestUnpause(gameId)
+    end
+    self:ShowChessBoard(gameId)
+    return true
 end
 
 -- Refresh the main-menu game list when it is open (turn, pause, ended, …).
@@ -493,63 +561,8 @@ function DeltaChess:NotifyItIsYourTurn(gameId, opponentDisplayName)
 end
 
 --------------------------------------------------------------------------------
--- MAIN MENU WINDOW
+-- MAIN MENU WINDOW (ShowMainMenu lives in MainMenu.lua)
 --------------------------------------------------------------------------------
-function DeltaChess:ShowMainMenu()
-    -- Close existing menu if open
-    if self.frames.mainMenu and self.frames.mainMenu:IsShown() then
-        self.frames.mainMenu:Hide()
-        return
-    end
-    
-    -- Main menu layout is ChessMainMenu in Frames/Windows.xml.
-    if not self.frames.mainMenu then
-        local frame = ChessMainMenu
-        frame:SetFrameStrata("DIALOG")
-        frame:SetFrameLevel(100)
-        self:MakeDraggable(frame)
-        frame.TitleText:SetText("DeltaChess (by Deltachaos)")
-
-        frame.supportBtn:SetScript("OnClick", function()
-            DeltaChess:ShowSupportDialog()
-        end)
-
-        local scrollChild = frame.historyScroll.scrollChild or ChessMainMenuScrollChild
-        if frame.historyScroll:GetScrollChild() ~= scrollChild then
-            frame.historyScroll:SetScrollChild(scrollChild)
-        end
-        frame.scrollChild = scrollChild
-
-        local dndCheck = frame.dndCheck
-        SetCheckLabel(dndCheck, "Do Not Disturb (no challenge popups)")
-        dndCheck:SetChecked(DeltaChess.db.settings.dnd)
-        dndCheck:SetScript("OnClick", function(self)
-            DeltaChess.db.settings.dnd = self:GetChecked()
-            if DeltaChess.Minimap and DeltaChess.Minimap.UpdateDNDHighlight then
-                DeltaChess.Minimap:UpdateDNDHighlight()
-            end
-        end)
-
-        frame.challengeBtn:SetScript("OnClick", function()
-            frame:Hide()
-            DeltaChess:ShowChallengeWindow()
-        end)
-        frame.computerBtn:SetScript("OnClick", function()
-            frame:Hide()
-            DeltaChess:ShowComputerGameWindow()
-        end)
-
-        frame.blingtronBg:SetColorTexture(0.1, 0.15, 0.2, 0.8)
-        frame.blingtronText:SetWidth(430)
-
-        self.frames.mainMenu = frame
-    end
-    
-    -- Refresh the content
-    self:RefreshMainMenuContent()
-    
-    self.frames.mainMenu:Show()
-end
 
 -- Support dialog with copyable links
 function DeltaChess:ShowSupportDialog()
@@ -625,17 +638,29 @@ function DeltaChess:ShowSupportDialog()
     self.frames.supportDialog:Show()
 end
 
--- Refresh just the main menu content (without showing/hiding window)
+-- Refresh just the history tab content (without showing/hiding window)
 function DeltaChess:RefreshMainMenuContent()
     if not self.frames.mainMenu then return end
     
     if self.frames.mainMenu.dndCheck then
         self.frames.mainMenu.dndCheck:SetChecked(self.db.settings.dnd)
     end
+    if self.frames.mainMenu.aboutPanel and self.frames.mainMenu.aboutPanel.debugCheck and self.MultiplayerDebugEnabled then
+        self.frames.mainMenu.aboutPanel.debugCheck:SetChecked(self:MultiplayerDebugEnabled())
+    end
+
+    if self.UpdateProfileBar then
+        self:UpdateProfileBar()
+    end
     
     -- Update history
     local scrollChild = self.frames.mainMenu.scrollChild
-    
+    if not scrollChild then return end
+    local historyScroll = self.frames.mainMenu.historyScroll
+    local rowWidth = historyScroll and math.floor(historyScroll:GetWidth() or 0) or 0
+    if rowWidth < 100 then rowWidth = 545 end
+    scrollChild:SetWidth(rowWidth)
+
     -- Clear old entries (frames)
     for _, child in ipairs({scrollChild:GetChildren()}) do
         child:Hide()
@@ -722,7 +747,17 @@ function DeltaChess:RefreshMainMenuContent()
             
             DeltaChess._historyEntrySeq = (DeltaChess._historyEntrySeq or 0) + 1
             local entry = CreateFrame("Button", "DeltaChessHistoryEntry" .. DeltaChess._historyEntrySeq, scrollChild, "DeltaChessHistoryEntryTemplate")
+            entry:SetWidth(rowWidth)
             entry:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -yOffset)
+            local textWidth = math.max(120, rowWidth - 170)
+            entry.info:SetJustifyH("LEFT")
+            entry.info:SetWidth(textWidth)
+            entry.dateText:SetJustifyH("LEFT")
+            entry.dateText:SetWidth(textWidth)
+            entry.settingsText:SetJustifyH("LEFT")
+            entry.settingsText:SetWidth(textWidth)
+            entry.statusText:SetJustifyH("LEFT")
+            entry.statusText:SetWidth(textWidth)
 
             local bg = entry.bg
             if isActive or isPaused then
@@ -1370,18 +1405,28 @@ function DeltaChess:ShowPlayerListPopup(source, parentFrame, onSelect)
     end
 
     popup:Show()
-    
-    -- Ping players (noBNet=true skips BNet whispers, only shows same-project players)
-    -- Party/raid: broadcast one ping on the group channel and use the sender names the
-    -- server reports instead of building a whisper target per member.
-    local pingFn = function(cb, noBNet)
-        if source == "party" and DeltaChess:GetGroupAddonChannel() then
-            DeltaChess:PingGroup(cb)
-        else
-            DeltaChess:PingPlayers(candidates, cb, noBNet)
-        end
+
+    local where = "all"
+    if source == "party" then
+        where = { "group" }
+    elseif source == "guild" then
+        where = { "guild" }
+    elseif source == "friends" then
+        where = { "friends", "battlenet" }
     end
-    pingFn(function(respondedList)
+    DeltaChess:DiscoverPlayers(where, function(respondedList)
+        if source == "past" then
+            local matched = {}
+            for _, entry in ipairs(respondedList) do
+                for _, candidate in ipairs(candidates) do
+                    if entry.fullName == candidate or DeltaChess:IsSamePlayer(entry.fullName, candidate) then
+                        table.insert(matched, entry)
+                        break
+                    end
+                end
+            end
+            respondedList = matched
+        end
         statusText:SetText(string.format("%d player(s) with DeltaChess online.", #respondedList))
         
         -- If searching party/raid and no players responded, send message to chat
@@ -1410,7 +1455,10 @@ function DeltaChess:ShowPlayerListPopup(source, parentFrame, onSelect)
             
             local displayName = entryInfo.displayName
             local selectValue = entryInfo.selectValue
-            
+
+            if entry.elo and self.AppendElo then
+                displayName = self:AppendElo(displayName, entry.elo)
+            end
             if dnd then
                 displayName = displayName .. " |cFFFF6666(DND)|r"
             end
@@ -1534,53 +1582,33 @@ function DeltaChess:ShowChallengeWindow(targetPlayer)
                 battleTag = DeltaChess.Bnet:GetBattleTagForCharacter(target)
             end
             
-            sendBtn:SetEnabled(false)
-            sendBtn:SetText("Checking...")
-            
-            -- PingPlayer will validate and handle BattleTag resolution automatically
-            DeltaChess:PingPlayer(target, function(hasAddon)
-                sendBtn:SetEnabled(true)
-                sendBtn:SetText("Send Challenge")
-                if not hasAddon then
-                    DeltaChess:Print("|cFFFF0000Player doesn't have DeltaChess installed or is offline.|r")
-                    -- Send chat whisper (handles both BattleTag and character name)
-                    DeltaChess.Bnet:SendChatWhisper(
-                        "I want to challenge you to a game of chess but you dont have Delta Chess installed :( Download from Curseforge so that we can play together: https://www.curseforge.com/wow/addons/deltachess",
-                        target
-                    )
-                    return
-                end
-                
-                local wasRandom = frame.selectedColor == "random"
-                local finalColor = frame.selectedColor
-                if finalColor == "random" then
-                    finalColor = math.random(2) == 1 and COLOR.WHITE or COLOR.BLACK
-                end
-                
-                local handicapSeconds = (frame.handicapCheck and frame.handicapCheck:GetChecked() and frame.handicapSecondsSlider) and math.floor(frame.handicapSecondsSlider:GetValue()) or 0
-                -- Resolve "challenger"/"opponent" to "white"/"black" based on the challenger's color
-                local handicapSide = nil
-                if frame.handicapSide == "challenger" then
-                    handicapSide = finalColor  -- challenger's color gets less time
-                elseif frame.handicapSide == "opponent" then
-                    handicapSide = (finalColor == COLOR.WHITE) and COLOR.BLACK or COLOR.WHITE
-                end
-                local gameSettings = {
-                    -- challenger will be set from sender in OnCommReceived
-                    opponent = target,  -- BattleTag or character name
-                    opponentBattleTag = battleTag,  -- Store BattleTag if friend
-                    challengerColor = finalColor,
-                    isRandom = wasRandom,
-                    useClock = frame.clockCheck:GetChecked(),
-                    timeMinutes = math.floor(frame.timeSlider:GetValue()),
-                    incrementSeconds = math.floor(frame.incSlider:GetValue()),
-                    handicapSeconds = (handicapSeconds > 0) and handicapSeconds or nil,
-                    handicapSide = handicapSide,
-                }
-                
-                DeltaChess:SendChallenge(gameSettings)
-                frame:Hide()
-            end)
+            local wasRandom = frame.selectedColor == "random"
+            local finalColor = frame.selectedColor
+            if finalColor == "random" then
+                finalColor = math.random(2) == 1 and COLOR.WHITE or COLOR.BLACK
+            end
+
+            local handicapSeconds = (frame.handicapCheck and frame.handicapCheck:GetChecked() and frame.handicapSecondsSlider) and math.floor(frame.handicapSecondsSlider:GetValue()) or 0
+            local handicapSide = nil
+            if frame.handicapSide == "challenger" then
+                handicapSide = finalColor
+            elseif frame.handicapSide == "opponent" then
+                handicapSide = (finalColor == COLOR.WHITE) and COLOR.BLACK or COLOR.WHITE
+            end
+            local gameSettings = {
+                opponent = target,
+                opponentBattleTag = battleTag,
+                challengerColor = finalColor,
+                isRandom = wasRandom,
+                useClock = frame.clockCheck:GetChecked(),
+                timeMinutes = math.floor(frame.timeSlider:GetValue()),
+                incrementSeconds = math.floor(frame.incSlider:GetValue()),
+                handicapSeconds = (handicapSeconds > 0) and handicapSeconds or nil,
+                handicapSide = handicapSide,
+            }
+
+            DeltaChess:SendChallenge(gameSettings)
+            frame:Hide()
         end)
         
         frame.cancelBtn:SetScript("OnClick", function()
@@ -1970,7 +1998,7 @@ StaticPopupDialogs["CHESS_CHALLENGE_RECEIVED"] = {
     OnCancel = function(self, data)
         DeltaChess:DeclineChallenge(data)
     end,
-    timeout = 60,
+    timeout = 30,
     whileDead = true,
     hideOnEscape = true,
     preferredIndex = 3,
@@ -2020,18 +2048,7 @@ StaticPopupDialogs["CHESS_PAUSE_REQUEST"] = {
         dialog:SetFrameLevel(350)
     end,
     OnAccept = function(self, popupData)
-        local board = DeltaChess.GetBoard(popupData.gameId)
-        if board then
-            board:PauseGame()
-            board:SetGameMeta("pauseStartTime", DeltaChessFramework.Util.TimeNow())
-            board:SetGameMeta("_lastMoveCountWhenPaused", board:GetHalfMoveCount())
-            DeltaChess:SendPauseResponse(popupData.gameId, true)
-            DeltaChess:Print("Game paused.")
-            if DeltaChess.UI.activeFrame and DeltaChess.UI.activeFrame.gameId == popupData.gameId then
-                DeltaChess.UI:UpdateBoard(DeltaChess.UI.activeFrame)
-            end
-            DeltaChess:RefreshMainMenuContent()
-        end
+        DeltaChess:SendPauseResponse(popupData.gameId, true)
     end,
     OnCancel = function(self, popupData)
         DeltaChess:SendPauseResponse(popupData.gameId, false)
@@ -2052,22 +2069,7 @@ StaticPopupDialogs["CHESS_UNPAUSE_REQUEST"] = {
         dialog:SetFrameLevel(350)
     end,
     OnAccept = function(self, popupData)
-        local board = DeltaChess.GetBoard(popupData.gameId)
-        if board then
-            local pauseStartTime = board:GetGameMeta("pauseStartTime")
-            local now = DeltaChessFramework.Util.TimeNow()
-            local increment = pauseStartTime and (now - pauseStartTime) or 0
-            local timeSpentClosed = (board:GetGameMeta("timeSpentClosed") or 0) + increment
-            board:SetGameMeta("timeSpentClosed", timeSpentClosed)
-            board:ContinueGame()
-            board:SetGameMeta("pauseStartTime", nil)
-            DeltaChess:SendUnpauseResponse(popupData.gameId, true, increment)
-            DeltaChess:Print("Game resumed.")
-            if DeltaChess.UI.activeFrame and DeltaChess.UI.activeFrame.gameId == popupData.gameId then
-                DeltaChess.UI:UpdateBoard(DeltaChess.UI.activeFrame)
-            end
-            DeltaChess:RefreshMainMenuContent()
-        end
+        DeltaChess:SendUnpauseResponse(popupData.gameId, true)
     end,
     OnCancel = function(self, popupData)
         DeltaChess:SendUnpauseResponse(popupData.gameId, false)

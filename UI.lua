@@ -716,21 +716,17 @@ function DeltaChess.UI:GetBoardParticipants(board)
     local whiteClass = board:GetWhitePlayerClass()
     local blackClass = board:GetBlackPlayerClass()
 
-    -- Determine player color by checking if white or black is the player
-    -- Check both character name and preferred name (BattleTag)
-    local playerColor
-    if isVsComputer then
-        playerColor = board:GetPlayerColor()
-    else
+    -- Stored color is set for computer games and for networked games.
+    local playerColor = board:GetPlayerColor()
+    if not playerColor and not isVsComputer then
         if white == playerCharName or white == myPreferredName then
             playerColor = COLOR.WHITE
         elseif black == playerCharName or black == myPreferredName then
             playerColor = COLOR.BLACK
         end
     end
-    
-    -- Flip board if player is black
-    local flipBoard = (playerColor == COLOR.BLACK) or (black == playerCharName) or (black == myPreferredName)
+
+    local flipBoard = playerColor == COLOR.BLACK
     
     -- Determine who is "me" and who is "opponent"
     local myName, opponentName, myChessColor, opponentChessColor, myClass, opponentClass
@@ -768,28 +764,46 @@ end
 -- showCurrentChar: if true and name is BattleTag, show "BattleTag (CurrentChar-Realm)" format
 function DeltaChess.UI:FormatDisplayName(name, board, showCurrentChar)
     if not name then return "?" end
-    
+
+    local display = name
     -- If name is a BattleTag (contains #) and showCurrentChar is requested, append current character
     if showCurrentChar and name:find("#") and DeltaChess.Bnet and DeltaChess.Bnet.GetCurrentCharacterForDisplay then
         local currentChar = DeltaChess.Bnet:GetCurrentCharacterForDisplay(name)
         if currentChar then
-            return name .. " (" .. currentChar .. ")"
+            display = name .. " (" .. currentChar .. ")"
         end
     end
-    
+
     -- Check if this is a computer game and format accordingly
     local isVsComputer = board and board:OneOpponentIsEngine()
     local computerEngine = board and board:GetEngineId()
     local computerDifficulty = board and board:GetEngineElo()
-    
+
     if isVsComputer and name == "Computer" and computerEngine then
         local engine = DeltaChessFramework.Engines:Get(computerEngine)
         local engineName = engine and engine.name or computerEngine
-        local eloStr = computerDifficulty and (" - " .. computerDifficulty .. " ELO") or ""
-        return "Computer (" .. engineName .. eloStr .. ")"
+        display = "Computer (" .. engineName .. ")"
+        local elo = computerDifficulty
+        if not elo and DeltaChess.GetBoardSideElo then
+            local playerColor = board:GetPlayerColor()
+            elo = DeltaChess:GetBoardSideElo(board, playerColor == COLOR.WHITE and COLOR.BLACK or COLOR.WHITE)
+        end
+        return DeltaChess.AppendElo and DeltaChess:AppendElo(display, elo) or display
     end
-    
-    return name
+
+    if board and DeltaChess.AppendElo and DeltaChess.GetBoardSideElo then
+        local side = nil
+        if name == board:GetWhitePlayerName() then
+            side = COLOR.WHITE
+        elseif name == board:GetBlackPlayerName() then
+            side = COLOR.BLACK
+        end
+        if side then
+            return DeltaChess:AppendElo(display, DeltaChess:GetBoardSideElo(board, side))
+        end
+    end
+
+    return display
 end
 
 -- Create a player info bar (for top opponent bar or bottom player bar)
@@ -2648,6 +2662,11 @@ function DeltaChess.UI:FormatGameTitle(board)
         local engineName = engine and engine.name or computerEngine
         if whiteName == "Computer" then whiteName = "Computer (" .. engineName .. ")" end
         if blackName == "Computer" then blackName = "Computer (" .. engineName .. ")" end
+    end
+
+    if DeltaChess.AppendElo and DeltaChess.GetBoardSideElo then
+        whiteName = DeltaChess:AppendElo(whiteName, DeltaChess:GetBoardSideElo(board, COLOR.WHITE))
+        blackName = DeltaChess:AppendElo(blackName, DeltaChess:GetBoardSideElo(board, COLOR.BLACK))
     end
 
     return string.format("%s%s|r vs %s%s|r", whiteHex, whiteName, blackHex, blackName)

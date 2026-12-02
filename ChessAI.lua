@@ -274,6 +274,14 @@ function DeltaChess:StartComputerGame(playerColor, difficulty, engineId, setting
         { playerColor = playerColor, clockData = clockData }
     )
 
+    local myElo = self.GetRating and self:GetRating("unlimited") or nil
+    local engineElo = tonumber(difficulty)
+    local whiteElo = (playerColor == COLOR.WHITE) and myElo or engineElo
+    local blackElo = (playerColor == COLOR.BLACK) and myElo or engineElo
+    if self.StoreBoardElos then
+        self:StoreBoardElos(board, whiteElo, blackElo, playerColor)
+    end
+
     -- Store board directly in games database
     DeltaChess.StoreBoard(gameId, board)
     self:ShowChessBoard(gameId)
