@@ -485,12 +485,12 @@
                         </FontString>
                         <FontString name="$parentArtwork" parentKey="artworkLabel" inherits="GameFontNormalSmall" justifyH="LEFT" text="|cFF00BFFFChess piece artwork:|r By Cburnett (Wikimedia Commons), CC BY-SA 3.0.">
                             <Anchors>
-                                <Anchor point="BOTTOMLEFT" x="0" y="24"/>
+                                <Anchor point="BOTTOMLEFT" x="0" y="52"/>
                             </Anchors>
                         </FontString>
                         <FontString name="$parentLicense" parentKey="licenseLabel" inherits="GameFontNormalSmall" justifyH="LEFT" text="|cFF00BFFFLicense:|r GNU GPL v3.0.">
                             <Anchors>
-                                <Anchor point="BOTTOMLEFT" x="0" y="4"/>
+                                <Anchor point="BOTTOMLEFT" x="0" y="32"/>
                             </Anchors>
                         </FontString>
                     </Layer>
@@ -508,6 +508,12 @@
                             <Anchor point="TOPLEFT" relativeTo="$parentGithubLabel" relativePoint="BOTTOMLEFT" x="0" y="-4"/>
                         </Anchors>
                     </EditBox>
+                    <CheckButton name="$parentDebugCheck" parentKey="debugCheck" inherits="UICheckButtonTemplate">
+                        <Size x="26" y="26"/>
+                        <Anchors>
+                            <Anchor point="BOTTOMLEFT" x="-4" y="2"/>
+                        </Anchors>
+                    </CheckButton>
                 </Frames>
             </Frame>
         </Frames>

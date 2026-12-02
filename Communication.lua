@@ -12,6 +12,21 @@ local INSTALL_WHISPER = "I want to challenge you to a game of chess but you dont
 DeltaChess.pendingAck = {}
 DeltaChess.netGames = {}
 
+function DeltaChess:MultiplayerDebugEnabled()
+    return self.db and self.db.settings and self.db.settings.debugLog and true or false
+end
+
+function DeltaChess:SetMultiplayerDebug(enabled)
+    enabled = enabled and true or false
+    if self.db and self.db.settings then
+        self.db.settings.debugLog = enabled
+    end
+    if self.chess and self.chess.Debug then
+        self.chess:Debug(enabled)
+    end
+    self:Print("Multiplayer debug logging " .. (enabled and "ON" or "OFF"))
+end
+
 function DeltaChess:Chess()
     if self.chess then return self.chess end
     local lib = LibStub:GetLibrary("LibChessMultiplayer-1.0", true)
@@ -23,6 +38,7 @@ function DeltaChess:Chess()
         name = "DeltaChess",
         version = self.version or "1.2.0",
         options = { "clock", "draw", "pause" },
+        debug = self:MultiplayerDebugEnabled(),
     })
     if not chess then
         self:Print("|cFFFF0000" .. tostring(err or "Could not start multiplayer.") .. "|r")

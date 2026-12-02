@@ -67,6 +67,7 @@ local function Initialize()
             settings = {
                 showMinimapButton = true,
                 dnd = false,
+                debugLog = false,
                 boardMinimized = false,
                 boardPosition = nil  -- { point, relativePoint, x, y } from GetPoint(1), relative to UIParent
             }
@@ -74,6 +75,9 @@ local function Initialize()
     end
     if ChessDB.settings.dnd == nil then
         ChessDB.settings.dnd = false
+    end
+    if ChessDB.settings.debugLog == nil then
+        ChessDB.settings.debugLog = false
     end
     if ChessDB.settings.boardMinimized == nil then
         ChessDB.settings.boardMinimized = false
@@ -630,6 +634,9 @@ function DeltaChess:RefreshMainMenuContent()
     
     if self.frames.mainMenu.dndCheck then
         self.frames.mainMenu.dndCheck:SetChecked(self.db.settings.dnd)
+    end
+    if self.frames.mainMenu.aboutPanel and self.frames.mainMenu.aboutPanel.debugCheck and self.MultiplayerDebugEnabled then
+        self.frames.mainMenu.aboutPanel.debugCheck:SetChecked(self:MultiplayerDebugEnabled())
     end
 
     if self.UpdateProfileBar then
