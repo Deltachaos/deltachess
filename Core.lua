@@ -3,6 +3,7 @@
 local DeltaChess = LibStub("DeltaChess-1.0")
 local DeltaChessFramework = LibStub("DeltachessFramework-1.0")
 DeltaChess.version = "1.2.0"
+DeltaChess.DEFAULT_RATING = 300
 
 -- Local reference for constants (set after Constants loads)
 local COLOR
@@ -83,9 +84,18 @@ local function Initialize()
         ChessDB.settings.boardMinimized = false
     end
     ChessDB.ratings = ChessDB.ratings or {}
-    for _, key in ipairs({ "bullet", "blitz", "rapid", "unlimited" }) do
-        if type(ChessDB.ratings[key]) ~= "number" then
-            ChessDB.ratings[key] = 1500
+    -- Older builds wrote 1500 into every bracket on first load. Move those stores
+    -- onto the new default once; later games keep whatever rating they earn.
+    if ChessDB.ratingsVersion ~= 1 then
+        for _, key in ipairs({ "bullet", "blitz", "rapid", "unlimited" }) do
+            ChessDB.ratings[key] = DeltaChess.DEFAULT_RATING
+        end
+        ChessDB.ratingsVersion = 1
+    else
+        for _, key in ipairs({ "bullet", "blitz", "rapid", "unlimited" }) do
+            if type(ChessDB.ratings[key]) ~= "number" then
+                ChessDB.ratings[key] = DeltaChess.DEFAULT_RATING
+            end
         end
     end
     

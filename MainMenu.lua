@@ -5,7 +5,7 @@ local DeltaChessFramework = LibStub("DeltachessFramework-1.0")
 
 local COLOR = DeltaChessFramework.Constants.COLOR
 
-local DEFAULT_RATING = 1500
+local DEFAULT_RATING = DeltaChess.DEFAULT_RATING or 300
 local TIME_OPTIONS = {
     { id = "1+0", label = "1+0", minutes = 1, increment = 0, bracket = "bullet", row = 1 },
     { id = "1+1", label = "1+1", minutes = 1, increment = 1, bracket = "bullet", row = 1 },
